@@ -137,6 +137,7 @@ const ko = {
     'Session limit reached': '세션 한도에 도달했습니다',
     'Session limit message': '세션이 토큰 한도에 도달했습니다. 계속하려면 새 세션을 시작해 주세요.',
     'Start new session': '새 세션 시작',
+    'Ask unavailable message': '지금은 AI에게 질문을 사용할 수 없습니다.',
     // Location Consent
     'Location consent message': '맞춤형 길 안내와 주변 정보 제공을 위해 AI에게 질문이 회원님의 위치 정보를 사용하려고 합니다. 위치 정보 없이도 채팅은 작동하지만, 이 경우 출발 지점을 직접 지정해야 합니다.',
     'Location consent accept': '허용',

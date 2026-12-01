@@ -210,7 +210,10 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                             if (messageIndex >= 0) {
                                 updatedHistory[messageIndex] = {
                                     ...updatedHistory[messageIndex],
-                                    text: payload.response === 'SESSION_LIMIT_MESSAGE' ? t('Session limit message') : (payload.response || t('An error occurred')),
+                                    text: {
+                                        SESSION_LIMIT_MESSAGE: t('Session limit message'),
+                                        ASK_UNAVAILABLE_MESSAGE: t('Ask unavailable message')
+                                    }[payload.response] ?? (payload.response || t('An error occurred')),
                                     error: true
                                 };
                             }
@@ -359,7 +362,7 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                 isLoading={isLoading}
                 onClose={onClose}
                 disabled={!usageConsentAccepted}
-                inputDisabled={sessionStatus === 'exhausted'}
+                inputDisabled={sessionStatus === 'exhausted' || sessionStatus === 'unavailable'}
                 primaryColor={primaryColor}
             />
             {!usageConsentAccepted ? (
@@ -372,7 +375,7 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                             onDecline={handleConsentDecline}
                         />
                     )}
-                    {sessionStatus !== 'active' && (
+                    {sessionStatus !== 'active' && sessionStatus !== 'unavailable' && (
                         <div className={`chat-window__token-warning chat-window__token-warning--${sessionStatus}`} role="alert" aria-live="polite">
                             <span>{{
                                 exhausted: t('Session limit reached'),

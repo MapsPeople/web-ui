@@ -137,6 +137,7 @@ const ht = {
     'Session limit reached': 'Sesyon an rive nan limit li',
     'Session limit message': 'Sesyon ou an rive nan limit token li. Tanpri kòmanse yon nouvo sesyon pou kontinye.',
     'Start new session': 'Kòmanse yon nouvo sesyon',
+    'Ask unavailable message': 'Mande AI pa disponib kounye a.',
     // Location Consent
     'Location consent message': 'Pou bay direksyon pèsonalize epi ede w dekouvri sa ki toupre w, Mande AI ta renmen jwenn aksè nan lokalizasyon ou. Chat la ap toujou mache san li pa konnen kote w ye, men w ap bezwen presize yon pwen depa.',
     'Location consent accept': 'Otorize',
