@@ -108,6 +108,11 @@ function MapboxMap({ accessToken, onInitialized, center, zoom, bounds, bearing, 
             mapViewOptions.showMapMarkers = mapOptions.showMapMarkers;
         }
 
+        // maxBounds (already spread in) only keeps the whole view inside the area on a flat map. On the globe Mapbox only keeps the center inside.
+        if (mapOptions?.maxBounds) {
+            mapViewOptions.projection = 'mercator';
+        }
+
         const mapView = new window.mapsindoors.mapView.MapboxV3View(mapViewOptions);
 
         setMapViewInstance(mapView);
