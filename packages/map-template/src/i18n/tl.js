@@ -137,6 +137,7 @@ const tl = {
     'Session limit reached': 'Naabot na ang limitasyon ng session',
     'Session limit message': 'Naabot na ng iyong session ang token limit nito. Magsimula ng bagong session para magpatuloy.',
     'Start new session': 'Magsimula ng bagong session',
+    'Ask unavailable message': 'Hindi available ang Magtanong gamit ang AI sa ngayon.',
     // Location Consent
     'Location consent message': 'Para makapagbigay ng personalized na direksyon at matulungan kang tuklasin kung ano ang nasa malapit, gustong i-access ng Magtanong gamit ang AI ang iyong lokasyon. Gagana pa rin ang chat kahit hindi alam ang iyong lokasyon, pero kakailanganin mong tukuyin ang panimulang punto.',
     'Location consent accept': 'Payagan',

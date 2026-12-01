@@ -137,6 +137,7 @@ const ja = {
     'Session limit reached': 'セッション上限に達しました',
     'Session limit message': 'このセッションはトークンの上限に達しました。続けるには新しいセッションを開始してください。',
     'Start new session': '新しいセッションを開始',
+    'Ask unavailable message': 'AIに質問は現在ご利用いただけません。',
     // Location Consent
     'Location consent message': 'パーソナライズされたルート案内や周辺情報の提供のため、AIに質問はあなたの位置情報へのアクセスを求めています。位置情報がなくてもチャットは利用できますが、その場合は出発地点を指定する必要があります。',
     'Location consent accept': '許可',

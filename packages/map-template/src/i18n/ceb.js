@@ -137,6 +137,7 @@ const ceb = {
     'Session limit reached': 'Naabot na ang limitasyon sa session',
     'Session limit message': 'Naabot na sa imong session ang token limit niini. Palihog pagsugod og bag-ong session aron makapadayon.',
     'Start new session': 'Pagsugod og bag-ong session',
+    'Ask unavailable message': 'Dili magamit ang Pangutana gamit ang AI karon.',
     // Location Consent
     'Location consent message': 'Aron makahatag og personalized nga direksyon ug matabangan ka sa pagdiskubre kon unsay anaa sa duol, gusto sa Pangutana gamit ang AI nga ma-access ang imong lokasyon. Molihok gihapon ang chat bisan wala niini ang imong lokasyon, apan kinahanglan nimong itudlo ang sugdanang punto.',
     'Location consent accept': 'Tugoti',
