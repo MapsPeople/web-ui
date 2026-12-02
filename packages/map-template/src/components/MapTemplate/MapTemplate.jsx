@@ -1,11 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useState } from 'react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { defineCustomElements } from '@mapsindoors/components/dist/components/index.js';
 import i18n from 'i18next';
 import initI18n from '../../i18n/initialize.js';
 import './MapTemplate.scss';
 import { mapClickActions } from '../../constants/mapClickActions.js';
+import { mapTypes } from '../../constants/mapTypes';
 import MapWrapper from '../MapWrapper/MapWrapper';
 import SplashScreenContainer from '../SplashScreen/SplashScreenContainer';
 import VenueSelector from '../VenueSelector/VenueSelector';
@@ -52,6 +53,8 @@ import selectedCategoryState from '../../atoms/selectedCategoryState.js';
 import LegendDialog from '../LegendDialog/LegendDialog.jsx';
 import isLegendDialogVisibleState from '../../atoms/isLegendDialogVisibleState.js';
 import searchAllVenuesState from '../../atoms/searchAllVenues.js';
+import maxBoundsState from '../../atoms/maxBoundsState.js';
+import mapTypeState from '../../atoms/mapTypeState';
 import categoryState from '../../atoms/categoryState.js';
 import hideNonMatchesState from '../../atoms/hideNonMatchesState.js';
 import appConfigState from '../../atoms/appConfigState.js';
@@ -63,7 +66,7 @@ import searchExternalLocationsState from '../../atoms/searchExternalLocationsSta
 import wayfindingLocationState from '../../atoms/wayfindingLocation.js';
 import wayfindingOriginHighlightLocationState from '../../atoms/wayfindingOriginHighlightLocationState.js';
 import isNullOrUndefined from '../../helpers/isNullOrUndefined.js';
-import getMaxBounds from '../../helpers/GetMaxBounds.js';
+import getMaxBounds, { isInsideMaxBounds } from '../../helpers/GetMaxBounds.js';
 import centerState from '../../atoms/centerState.js';
 import PropTypes from 'prop-types';
 import { ZoomLevelValues } from '../../constants/zoomLevelValues.js';
@@ -191,6 +194,11 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     const setMiTransitionLevel = useSetAtom(miTransitionLevelState);
     const setSelectedCategory = useSetAtom(selectedCategoryState);
     const setSearchAllVenues = useSetAtom(searchAllVenuesState);
+    const store = useStore();
+    const setMaxBounds = useSetAtom(maxBoundsState);
+    const mapType = useAtomValue(mapTypeState);
+    const parsedMaxBounds = useMemo(() => getMaxBounds(maxBounds), [maxBounds]);
+    const activeMaxBounds = mapType === mapTypes.Mapbox ? parsedMaxBounds : undefined;
     const setCategory = useSetAtom(categoryState);
     const setHideNonMatches = useSetAtom(hideNonMatchesState);
     const setshowExternalIDs = useSetAtom(showExternalIDsState);
@@ -590,8 +598,6 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
      * This effect updates the mapOptions state accordingly.
      */
     useEffect(() => {
-        const parsedMaxBounds = getMaxBounds(maxBounds);
-
         setMapOptions({
             brandingColor: color,
             // Ensure showRoadNames and showMapMarkers are booleans, even if appConfig.appSettings.showRoadNames/showMapMarkers is a string
@@ -618,16 +624,17 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
                     : !!appConfig?.appSettings?.enableFullScreenButton,
             ...(parsedMaxBounds && { maxBounds: parsedMaxBounds })
         })
-    }, [primaryColor, showRoadNames, miTransitionLevel, color, showMapMarkers, appConfig, maxBounds]);
+    }, [primaryColor, showRoadNames, miTransitionLevel, color, showMapMarkers, appConfig, parsedMaxBounds]);
 
-    /*
-     * Warn once when the maxBounds prop can't be used.
-     */
     useEffect(() => {
-        if (maxBounds && !getMaxBounds(maxBounds)) {
+        setMaxBounds(activeMaxBounds);
+    }, [activeMaxBounds, setMaxBounds]);
+
+    useEffect(() => {
+        if (maxBounds && !parsedMaxBounds) {
             console.warn(`maxBounds "${maxBounds}" is ignored. Use "west,south,east,north" with west < east and south < north.`);
         }
-    }, [maxBounds]);
+    }, [maxBounds, parsedMaxBounds]);
 
     /*
      * React on changes in the start zoom level prop. If not defined, check if it is defined in app config.
@@ -914,6 +921,8 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
      * @param {object} location
      */
     function locationClicked(location) {
+        if (!isInsideMaxBounds(location, store.get(maxBoundsState))) return;
+
         switch (mapClickActionRef.current) {
             case mapClickActions.SetCurrentLocation:
                 // Do not set the current location if the clicked location is the same as the kioskOriginLocationId,

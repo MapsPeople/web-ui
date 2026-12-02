@@ -145,7 +145,7 @@ Note that when using the React component, the properties should conform to JSX p
 |`center`|`center`|`string`|Specifies the coordinates where the map should load, represented as latitude and longitude values separated by a comma. If the specified coordinates intersect with a Venue, that Venue will be set as the current Venue. |
 |`use-app-title`|`useAppTitle`|`boolean`| Specifies if the Map Template should set the document title as defined in the App Config. |
 |`show-map-markers`|`showMapMarkers`|`boolean`| Specifies if the base map-specific markers are shown or not. |
-|`max-bounds`|`maxBounds`|`string`|Keeps the map inside an area: the user can't pan or zoom out beyond it. Given as `west,south,east,north` (longitude, latitude, longitude, latitude). Also shows the map flat instead of as a globe. This feature is only available for Mapbox. |
+|`max-bounds`|`maxBounds`|`string`|Limits the Mapbox view, search results and directions to a rectangle given as `west,south,east,north` (longitude, latitude, longitude, latitude). |
 
 ## Using Query Parameters
 
@@ -204,7 +204,7 @@ The supported query parameters are the following:
 30. `useAppTitle` - Specifies if the Map Template should set the document title as defined in the App Config.
 31. `showMapMarkers` - Specifies if the base map-specific markers are shown or not.
 32. `floor` - Used like this `floor=20`. The floor index to show when the map loads. Ignored if `locationId`, `kioskOriginLocationId` or `directionsFrom` is set. If no building in the Venue has that floor, the Venue's default floor is used and a warning is logged to the console. In a Venue with several buildings, if the building in view doesn't have that floor, its default floor is shown.
-33. `maxBounds` - Used like this `maxBounds=-122.4194,37.7749,-122.4094,37.7849` (west,south,east,north: longitude, latitude, longitude, latitude). Keeps the map inside that area: the user can't pan or zoom out beyond it, and the map is shown flat instead of as a globe. Places, routes or Venues outside the area can't be brought into view. An invalid value is ignored and a warning is logged to the console. This feature is only available for Mapbox.
+33. `maxBounds` - Used like this `maxBounds=-122.4194,37.7749,-122.4094,37.7849` (west, south, east, north). On Mapbox, the map uses the Mercator projection and limits panning, zooming out, rotation and tilt to the rectangle. Zooming out reduces tilt and then rotation as needed. Search results and directions endpoints must be inside the rectangle. Directions display only when the returned path also stays inside it. An invalid value is ignored and logs a warning.
 
 **Note!** All the query parameters need to be separated with the `&` symbol, without any spaces in between.
 **Note!** When using parameters such as `directionsTo`, `directionsFrom`, `locationId`, `externalIDs`, and `tileStyle` make sure you are using the correct `apiKey` parameter to which they belong.

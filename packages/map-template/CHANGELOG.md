@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added the `maxBounds` prop and URL parameter (`west,south,east,north`). It keeps the map inside that area, so the user can't pan or zoom out beyond it, and shows the map flat instead of as a globe. Only available for Mapbox.
+- Added the `maxBounds` prop and URL parameter (`west,south,east,north`) to keep the Mapbox view, location search and directions within a rectangle.
 
 ## [2.0.7] - 2026-11-30
 

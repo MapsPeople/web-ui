@@ -35,6 +35,8 @@ import searchAllVenuesState from '../../atoms/searchAllVenues';
 import isNullOrUndefined from '../../helpers/isNullOrUndefined';
 import getResultsBatch, { RESULTS_BATCH_SIZE } from '../../helpers/getResultsBatch';
 import venueListState from '../../atoms/venueListState';
+import maxBoundsState from '../../atoms/maxBoundsState';
+import { isInsideMaxBounds } from '../../helpers/GetMaxBounds';
 import venuesInSolutionState from '../../atoms/venuesInSolutionState';
 import initialVenueNameState from '../../atoms/initialVenueNameState';
 import primaryColorState from '../../atoms/primaryColorState';
@@ -141,6 +143,8 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
 
     const venueList = useAtomValue(venueListState);
 
+    const maxBounds = useAtomValue(maxBoundsState);
+
     const initialVenueName = useAtomValue(initialVenueNameState);
 
     const [isInputFieldInFocus, setIsInputFieldInFocus] = useState(false);
@@ -231,6 +235,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
             categories: category,
             venue: searchAllVenues ? undefined : matchedVenueName,
         }).then(results => {
+            results = results.filter(location => isInsideMaxBounds(location, maxBounds));
             if (requestedCategoryRef.current === category) {
                 categoryLocationsRef.current = results;
             }

@@ -14,3 +14,36 @@ export default function getMaxBounds(value) {
 
     return bounds;
 }
+
+/**
+ * True when the Location's anchor point is inside the [west, south, east, north] bounds, or when there are no bounds.
+ * Results without an anchor (Google or Mapbox places) count as outside.
+ *
+ * @param {object} location
+ * @param {number[]} [bounds]
+ * @returns {boolean}
+ */
+export function isInsideMaxBounds(location, bounds) {
+    return isPointInsideMaxBounds(location?.properties?.anchor?.coordinates, bounds);
+}
+
+export function isPointInsideMaxBounds(coordinates, bounds) {
+    if (!bounds) return true;
+
+    const [lng, lat] = coordinates ?? [];
+    const [west, south, east, north] = bounds;
+    return Number.isFinite(lng) && Number.isFinite(lat)
+        && lng >= west && lng <= east && lat >= south && lat <= north;
+}
+
+export function isRouteInsideMaxBounds(route, bounds) {
+    if (!bounds) return true;
+
+    const isLineInside = coordinates => coordinates?.length > 0
+        && coordinates.every(point => isPointInsideMaxBounds(point, bounds));
+
+    return route.legs.length > 0 && route.legs.every(leg =>
+        (!leg.geometry || isLineInside(leg.geometry.coordinates))
+        && leg.steps?.length > 0
+        && leg.steps.every(step => isLineInside(step.geometry?.coordinates)));
+}

@@ -10,7 +10,9 @@ import shuttleBusOnState from '../atoms/shuttleBusOnState';
 import mapsIndoorsInstanceState from '../atoms/mapsIndoorsInstanceState';
 import currentVenueNameState from '../atoms/currentVenueNameState';
 import kioskLocationState from '../atoms/kioskLocationState';
+import maxBoundsState from '../atoms/maxBoundsState';
 import getLocationPoint from '../helpers/GetLocationPoint';
+import { isPointInsideMaxBounds, isRouteInsideMaxBounds } from '../helpers/GetMaxBounds';
 import getDesktopPaddingLeft from '../helpers/GetDesktopPaddingLeft';
 import getDesktopPaddingBottom from '../helpers/GetDesktopPaddingBottom';
 import fitMapBoundsToLocations from '../helpers/FitMapBoundsToLocations';
@@ -140,6 +142,7 @@ export const useChatDirections = (pushAppView, appViews) => {
     const travelMode = useAtomValue(travelModeState);
     const accessibilityOn = useAtomValue(accessibilityOnState);
     const shuttleBusOn = useAtomValue(shuttleBusOnState);
+    const maxBounds = useAtomValue(maxBoundsState);
     const fitDirectionsRouteToViewport = useDirectionsRouteViewportFit();
 
     const handleChatShowRoute = useCallback(async (directionIds) => {
@@ -194,15 +197,18 @@ export const useChatDirections = (pushAppView, appViews) => {
                 return;
             }
 
+            const destinationPoint = getLocationPoint(destinationLocation);
+            if (![originPoint, destinationPoint].every(({ lng, lat }) => isPointInsideMaxBounds([lng, lat], maxBounds))) return;
+
             const directionsResult = await directionsService.getRoute({
                 origin: originPoint,
-                destination: getLocationPoint(destinationLocation),
+                destination: destinationPoint,
                 travelMode: travelMode,
                 avoidStairs: directionIds.avoidStairs ?? accessibilityOn,
                 excludeHighwayTypes: shuttleBusOn ? [] : ['busway']
             });
 
-            if (directionsResult && directionsResult.legs) {
+            if (directionsResult?.legs && isRouteInsideMaxBounds(directionsResult, maxBounds)) {
                 // Calculate total distance and time
                 const totalDistance = directionsResult.legs.reduce((accumulator, current) => accumulator + current.distance.value, 0);
                 const totalTime = directionsResult.legs.reduce((accumulator, current) => accumulator + current.duration.value, 0);
@@ -227,7 +233,7 @@ export const useChatDirections = (pushAppView, appViews) => {
         } catch (error) {
             console.error('useChatDirections: Error fetching locations or calculating route:', error);
         }
-    }, [directionsService, travelMode, accessibilityOn, shuttleBusOn, setDirectionsResponse, setHasFoundRoute, pushAppView, appViews, fitDirectionsRouteToViewport]);
+    }, [directionsService, travelMode, accessibilityOn, shuttleBusOn, maxBounds, setDirectionsResponse, setHasFoundRoute, pushAppView, appViews, fitDirectionsRouteToViewport]);
 
     return handleChatShowRoute;
 };
