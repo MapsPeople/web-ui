@@ -36,6 +36,16 @@ describe('getCameraInside', () => {
         expect(start.pitch).toBeCloseTo(30, 1);
     });
 
+    it('fits the padded viewport when a flat north-up camera still leaves the bounds', () => {
+        const requested = camera(17, 20, 30, [2, 0]);
+        const fitted = camera(18, 0, 0, [1, 0]);
+        const fitsPaddedView = candidate => candidate.zoom >= 18 && isInside(candidate);
+        const result = getCameraInside(requested, undefined, fitsPaddedView, () => fitted);
+
+        expect(result).toEqual(fitted);
+        expect(fitsPaddedView(result)).toBe(true);
+    });
+
     it('rotates the short way round, across 180°', () => {
         // Only bearings from 170° through 180° to -175° fit.
         const normalized = bearing => ((bearing + 540) % 360) - 180;

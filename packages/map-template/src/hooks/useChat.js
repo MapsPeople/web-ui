@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useSetAtom, useAtomValue } from 'jotai';
+import { useTranslation } from 'react-i18next';
 import filteredLocationsState from '../atoms/filteredLocationsState';
 import directionsServiceState from '../atoms/directionsServiceState';
 import directionsResponseState from '../atoms/directionsResponseState';
@@ -11,6 +12,7 @@ import mapsIndoorsInstanceState from '../atoms/mapsIndoorsInstanceState';
 import currentVenueNameState from '../atoms/currentVenueNameState';
 import kioskLocationState from '../atoms/kioskLocationState';
 import maxBoundsState from '../atoms/maxBoundsState';
+import notificationMessageState from '../atoms/notificationMessageState';
 import getLocationPoint from '../helpers/GetLocationPoint';
 import { isPointInsideMaxBounds, isRouteInsideMaxBounds } from '../helpers/GetMaxBounds';
 import getDesktopPaddingLeft from '../helpers/GetDesktopPaddingLeft';
@@ -136,9 +138,11 @@ function getOriginType(origin) {
  * @returns {function} handleChatShowRoute - Callback function to handle showing route
  */
 export const useChatDirections = (pushAppView, appViews) => {
+    const { t } = useTranslation();
     const directionsService = useAtomValue(directionsServiceState);
     const setDirectionsResponse = useSetAtom(directionsResponseState);
     const setHasFoundRoute = useSetAtom(hasFoundRouteState);
+    const setNotificationMessage = useSetAtom(notificationMessageState);
     const travelMode = useAtomValue(travelModeState);
     const accessibilityOn = useAtomValue(accessibilityOnState);
     const shuttleBusOn = useAtomValue(shuttleBusOnState);
@@ -154,6 +158,8 @@ export const useChatDirections = (pushAppView, appViews) => {
             console.error('useChatDirections: Directions service not available');
             return;
         }
+
+        const notifyNoRoute = () => setNotificationMessage({ text: t('No route found'), type: 'error', sticky: false });
 
         try {
             const originType = getOriginType(directionIds.originLocationId);
@@ -198,7 +204,10 @@ export const useChatDirections = (pushAppView, appViews) => {
             }
 
             const destinationPoint = getLocationPoint(destinationLocation);
-            if (![originPoint, destinationPoint].every(({ lng, lat }) => isPointInsideMaxBounds([lng, lat], maxBounds))) return;
+            if (![originPoint, destinationPoint].every(({ lng, lat }) => isPointInsideMaxBounds([lng, lat], maxBounds))) {
+                notifyNoRoute();
+                return;
+            }
 
             const directionsResult = await directionsService.getRoute({
                 origin: originPoint,
@@ -208,32 +217,26 @@ export const useChatDirections = (pushAppView, appViews) => {
                 excludeHighwayTypes: shuttleBusOn ? [] : ['busway']
             });
 
-            if (directionsResult?.legs && isRouteInsideMaxBounds(directionsResult, maxBounds)) {
-                // Calculate total distance and time
-                const totalDistance = directionsResult.legs.reduce((accumulator, current) => accumulator + current.distance.value, 0);
-                const totalTime = directionsResult.legs.reduce((accumulator, current) => accumulator + current.duration.value, 0);
-
-                // Set the directions response in state (Directions component reads from this)
-                setDirectionsResponse({
-                    originLocation,
-                    destinationLocation,
-                    totalDistance,
-                    totalTime,
-                    directionsResult
-                });
-                setHasFoundRoute(true);
-
-                // Navigate directly to DIRECTIONS view
-                pushAppView(appViews.DIRECTIONS);
-
-                await fitDirectionsRouteToViewport(directionsResult);
-            } else {
+            if (!directionsResult?.legs) {
                 console.error('useChatDirections: Failed to calculate route');
+                return;
             }
+            if (!isRouteInsideMaxBounds(directionsResult, maxBounds)) {
+                notifyNoRoute();
+                return;
+            }
+
+            const totalDistance = directionsResult.legs.reduce((accumulator, current) => accumulator + current.distance.value, 0);
+            const totalTime = directionsResult.legs.reduce((accumulator, current) => accumulator + current.duration.value, 0);
+            setDirectionsResponse({ originLocation, destinationLocation, totalDistance, totalTime, directionsResult });
+            setHasFoundRoute(true);
+
+            pushAppView(appViews.DIRECTIONS);
+            await fitDirectionsRouteToViewport(directionsResult);
         } catch (error) {
             console.error('useChatDirections: Error fetching locations or calculating route:', error);
         }
-    }, [directionsService, travelMode, accessibilityOn, shuttleBusOn, maxBounds, setDirectionsResponse, setHasFoundRoute, pushAppView, appViews, fitDirectionsRouteToViewport]);
+    }, [directionsService, travelMode, accessibilityOn, shuttleBusOn, maxBounds, setDirectionsResponse, setHasFoundRoute, setNotificationMessage, t, pushAppView, appViews, fitDirectionsRouteToViewport]);
 
     return handleChatShowRoute;
 };
