@@ -5,6 +5,7 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 import './MapboxMap.scss';
 import ViewModeSwitch from './ViewModeSwitch/ViewModeSwitch';
 import isNullOrUndefined from '../../../helpers/isNullOrUndefined';
+import keepViewInsideBounds from '../../../helpers/KeepViewInsideBounds';
 
 MapboxMap.propTypes = {
     accessToken: PropTypes.string.isRequired,
@@ -108,11 +109,21 @@ function MapboxMap({ accessToken, onInitialized, center, zoom, bounds, bearing, 
             mapViewOptions.showMapMarkers = mapOptions.showMapMarkers;
         }
 
+        // maxBounds (already spread in) only keeps the whole view inside the area on a flat map. On the globe Mapbox only keeps the center inside.
+        if (mapOptions?.maxBounds) {
+            mapViewOptions.projection = 'mercator';
+        }
+
         const mapView = new window.mapsindoors.mapView.MapboxV3View(mapViewOptions);
+
+        const stopKeepingViewInside = mapOptions?.maxBounds
+            ? keepViewInsideBounds(mapView.getMap(), mapOptions.maxBounds)
+            : undefined;
 
         setMapViewInstance(mapView);
 
         onInitialized(mapView);
+        return stopKeepingViewInside;
     }, []);
 
     return <div className="mapsindoors-map mapbox-map-container" id="map">

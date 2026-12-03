@@ -42,7 +42,8 @@ const WebMapsIndoorsMap = r2wc(MapsIndoorsMap, {
         useAppTitle: 'boolean',
         showMapMarkers: 'boolean',
         mapboxMapStyle: 'string',
-        devicePosition: 'object'
+        devicePosition: 'object',
+        maxBounds: 'string'
     }
 })
 

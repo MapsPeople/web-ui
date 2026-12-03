@@ -41,7 +41,8 @@ MapsIndoorsMap.propTypes = {
     mapboxMapStyle: PropTypes.string,
     devicePosition: PropTypes.object,
     enableKioskFullReload: PropTypes.bool,
-    kioskReloadTime: PropTypes.number
+    kioskReloadTime: PropTypes.number,
+    maxBounds: PropTypes.string
 };
 
 /**
@@ -83,6 +84,7 @@ MapsIndoorsMap.propTypes = {
  * @param {string} [props.mapboxMapStyle] - Specifies the Mapbox Map Style to use. The default value is set to "mapbox://styles/mapbox/standard".
  * @param {boolean} [props.enableKioskFullReload] - If true, the page will fully reload after a period of inactivity in kiosk mode.
  * @param {number} [props.kioskReloadTime] - Number of seconds of inactivity before a full page reload is triggered in kiosk mode. Defaults to 600 (10 minutes).
+ * @param {string} [props.maxBounds] - Keeps the map inside an area: the user can't pan or zoom out beyond it. Given as "west,south,east,north" (longitude, latitude, longitude, latitude). Also shows the map flat instead of as a globe. This feature is only available for Mapbox.
  */
 function MapsIndoorsMap(props) {
 
@@ -144,6 +146,7 @@ function MapsIndoorsMap(props) {
         const mapboxMapStyleQueryParameter = queryStringParams.get('mapboxMapStyle');
         const enableKioskFullReloadQueryParameter = queryStringParams.get('enableKioskFullReload');
         const kioskReloadTimeQueryParameter = Number(queryStringParams.get('kioskReloadTime'));
+        const maxBoundsQueryParameter = queryStringParams.get('maxBounds');
         // Set the initial props on the Map Template component.
 
         // For the apiKey and venue, set the venue to "AUSTINOFFICE" if the apiKey is "mapspeople3d" and no venue is provided. We want this as the default venue for the "mapspeople3d" apiKey.
@@ -192,6 +195,7 @@ function MapsIndoorsMap(props) {
             mapboxMapStyle: props.supportsUrlParameters && mapboxMapStyleQueryParameter ? mapboxMapStyleQueryParameter : props.mapboxMapStyle,
             enableKioskFullReload: getBooleanValue(props.supportsUrlParameters, undefined, props.enableKioskFullReload, enableKioskFullReloadQueryParameter),
             kioskReloadTime: props.supportsUrlParameters && kioskReloadTimeQueryParameter ? kioskReloadTimeQueryParameter : props.kioskReloadTime,
+            maxBounds: props.supportsUrlParameters && maxBoundsQueryParameter ? maxBoundsQueryParameter : props.maxBounds,
         });
 
     }, [props]);

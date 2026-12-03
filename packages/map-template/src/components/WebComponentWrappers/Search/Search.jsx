@@ -6,6 +6,8 @@ import languageState from '../../../atoms/languageState';
 import searchInputState from '../../../atoms/searchInputState';
 import currentVenueNameState from '../../../atoms/currentVenueNameState';
 import searchAllVenuesState from '../../../atoms/searchAllVenues';
+import maxBoundsState from '../../../atoms/maxBoundsState';
+import { isInsideMaxBounds } from '../../../helpers/GetMaxBounds';
 import { useMapboxPlacesSessionToken } from '../../../utils/getMapboxPlacesSessionToken';
 import PropTypes from 'prop-types';
 
@@ -49,6 +51,8 @@ const SearchField = forwardRef(function SearchFieldComponent(props, ref) {
     const currentVenueName = useAtomValue(currentVenueNameState);
 
     const searchAllVenues = useAtomValue(searchAllVenuesState);
+
+    const maxBounds = useAtomValue(maxBoundsState);
 
     /**
      * Methods that can be triggered on the mi-search element.
@@ -110,7 +114,9 @@ const SearchField = forwardRef(function SearchFieldComponent(props, ref) {
     }, []);
 
     useEffect(() => {
-        const searchResultsHandler = customEvent => results(customEvent.detail);
+        const searchResultsHandler = ({ detail }) => results(maxBounds
+            ? detail.filter(location => isInsideMaxBounds(location, maxBounds))
+            : detail);
         const onCleared = () => cleared();
         const onFocused = () => inputFocused?.();
 
@@ -134,7 +140,7 @@ const SearchField = forwardRef(function SearchFieldComponent(props, ref) {
             current.removeEventListener('focused', onFocused);
         }
 
-    }, [placeholder, mapsindoors, results, clicked, cleared, inputFocused, google, mapbox, changed]);
+    }, [placeholder, mapsindoors, results, clicked, cleared, inputFocused, google, mapbox, changed, maxBounds]);
 
     return <mi-search ref={elementRef}
         id-attribute="search"
@@ -144,8 +150,8 @@ const SearchField = forwardRef(function SearchFieldComponent(props, ref) {
         mi-near={searchNear}
         mi-categories={category}
         disabled={disabled}
-        mapbox={mapbox}
-        google={google}
+        mapbox={mapbox && !maxBounds}
+        google={google && !maxBounds}
         mi-venue={searchAllVenues ? undefined : currentVenueName}
         language={language} />
 });

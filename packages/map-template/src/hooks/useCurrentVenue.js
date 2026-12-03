@@ -9,6 +9,8 @@ import searchResultsState from '../atoms/searchResultsState';
 import searchInputState from '../atoms/searchInputState';
 import initialVenueNameState from '../atoms/initialVenueNameState';
 import venueListState from '../atoms/venueListState';
+import maxBoundsState from '../atoms/maxBoundsState';
+import { isInsideMaxBounds } from '../helpers/GetMaxBounds';
 import floorState from '../atoms/floorState';
 import locationIdState from '../atoms/locationIdState';
 import kioskOriginLocationIdState from '../atoms/kioskOriginLocationIdState';
@@ -29,6 +31,7 @@ export const useCurrentVenue = () => {
     const venueList = useAtomValue(venueListState);
     const mapsIndoorsInstance = useAtomValue(mapsIndoorsInstanceState);
     const appConfig = useAtomValue(appConfigState);
+    const maxBounds = useAtomValue(maxBoundsState);
     const setCategories = useSetAtom(categoriesState);
     const setSearchResults = useSetAtom(searchResultsState);
     const searchInput = useAtomValue(searchInputState);
@@ -177,7 +180,7 @@ export const useCurrentVenue = () => {
         const venueIdentifier = venueEntry?.id ?? venueEntry?.name ?? currentVenueName;
         window.mapsindoors.services.LocationsService.getLocations({ venue: venueIdentifier }).then(locationsInVenue => {
             let uniqueCategories = new Map();
-            for (const location of locationsInVenue) {
+            for (const location of locationsInVenue.filter(location => isInsideMaxBounds(location, maxBounds))) {
                 const keys = Object.keys(location.properties.categories);
 
                 for (const key of keys) {

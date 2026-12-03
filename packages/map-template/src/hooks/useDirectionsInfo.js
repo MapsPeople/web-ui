@@ -5,6 +5,8 @@ import directionsResponseState from '../atoms/directionsResponseState';
 import directionsLoadingState from '../atoms/directionsLoadingState';
 import hasFoundRouteState from '../atoms/hasFoundRouteState';
 import shuttleBusOnState from '../atoms/shuttleBusOnState';
+import maxBoundsState from '../atoms/maxBoundsState';
+import { isPointInsideMaxBounds, isRouteInsideMaxBounds } from '../helpers/GetMaxBounds';
 
 /*
  * Hook to handle when both origin location and destination location are selected,
@@ -22,23 +24,31 @@ const useDirectionsInfo = (originLocation, destinationLocation, directionsServic
     const setDirectionsLoading = useSetAtom(directionsLoadingState);
     const [areDirectionsReady, setAreDirectionReady] = useState();
     const shuttleBusOn = useAtomValue(shuttleBusOnState);
+    const maxBounds = useAtomValue(maxBoundsState);
 
     useEffect(() => {
         setAreDirectionReady(false);
         let isActive = true; // This flag will help us ignore outdated responses
         if (originLocation?.geometry && destinationLocation?.geometry && directionsService) {
+            const origin = getLocationPoint(originLocation);
+            const destination = getLocationPoint(destinationLocation);
+            if (![origin, destination].every(({ lng, lat }) => isPointInsideMaxBounds([lng, lat], maxBounds))) {
+                setHasFoundRoute(false);
+                return;
+            }
+
             directionsRequestsInFlight += 1;
             setDirectionsLoading(true);
             Promise.resolve(directionsService.getRoute({
-                origin: getLocationPoint(originLocation),
-                destination: getLocationPoint(destinationLocation),
+                origin,
+                destination,
                 travelMode: travelMode,
                 avoidStairs: accessibilityOn,
                 excludeHighwayTypes: shuttleBusOn ? [] : ['busway']
             })).then(directionsResult => {
                 if (!isActive) return;
 
-                if (directionsResult && directionsResult.legs) {
+                if (directionsResult?.legs && isRouteInsideMaxBounds(directionsResult, maxBounds)) {
                     // Calculate total distance and time
                     const totalDistance = directionsResult.legs.reduce((accumulator, current) => accumulator + current.distance.value, 0);
                     const totalTime = directionsResult.legs.reduce((accumulator, current) => accumulator + current.duration.value, 0);
@@ -72,7 +82,7 @@ const useDirectionsInfo = (originLocation, destinationLocation, directionsServic
         return () => {
             isActive = false;
         }
-    }, [originLocation, destinationLocation, directionsService, accessibilityOn, travelMode, shuttleBusOn, setDirectionsLoading]);
+    }, [originLocation, destinationLocation, directionsService, accessibilityOn, travelMode, shuttleBusOn, maxBounds, setDirectionsLoading]);
 
     return [totalDistance, totalTime, hasFoundRoute, areDirectionsReady];
 }

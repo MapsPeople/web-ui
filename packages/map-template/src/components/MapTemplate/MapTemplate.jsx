@@ -1,11 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useState } from 'react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { defineCustomElements } from '@mapsindoors/components/dist/components/index.js';
 import i18n from 'i18next';
 import initI18n from '../../i18n/initialize.js';
 import './MapTemplate.scss';
 import { mapClickActions } from '../../constants/mapClickActions.js';
+import { mapTypes } from '../../constants/mapTypes';
 import MapWrapper from '../MapWrapper/MapWrapper';
 import SplashScreenContainer from '../SplashScreen/SplashScreenContainer';
 import VenueSelector from '../VenueSelector/VenueSelector';
@@ -52,6 +53,8 @@ import selectedCategoryState from '../../atoms/selectedCategoryState.js';
 import LegendDialog from '../LegendDialog/LegendDialog.jsx';
 import isLegendDialogVisibleState from '../../atoms/isLegendDialogVisibleState.js';
 import searchAllVenuesState from '../../atoms/searchAllVenues.js';
+import maxBoundsState from '../../atoms/maxBoundsState.js';
+import mapTypeState from '../../atoms/mapTypeState';
 import categoryState from '../../atoms/categoryState.js';
 import hideNonMatchesState from '../../atoms/hideNonMatchesState.js';
 import appConfigState from '../../atoms/appConfigState.js';
@@ -63,6 +66,7 @@ import searchExternalLocationsState from '../../atoms/searchExternalLocationsSta
 import wayfindingLocationState from '../../atoms/wayfindingLocation.js';
 import wayfindingOriginHighlightLocationState from '../../atoms/wayfindingOriginHighlightLocationState.js';
 import isNullOrUndefined from '../../helpers/isNullOrUndefined.js';
+import getMaxBounds, { isInsideMaxBounds } from '../../helpers/GetMaxBounds.js';
 import centerState from '../../atoms/centerState.js';
 import PropTypes from 'prop-types';
 import { ZoomLevelValues } from '../../constants/zoomLevelValues.js';
@@ -116,7 +120,8 @@ MapTemplate.propTypes = {
     mapboxMapStyle: PropTypes.string,
     devicePosition: PropTypes.object,
     enableKioskFullReload: PropTypes.bool,
-    kioskReloadTime: PropTypes.number
+    kioskReloadTime: PropTypes.number,
+    maxBounds: PropTypes.string
 };
 
 /**
@@ -157,8 +162,9 @@ MapTemplate.propTypes = {
  * @param {string} [props.mapboxMapStyle] - Specifies the Mapbox Map Style to use. The default value is set to "mapbox://styles/mapbox/standard".
  * @param {boolean} [props.enableKioskFullReload] - If true, the page will fully reload after a period of inactivity in kiosk mode. Can also be set in the MapsIndoors App Config as "enableKioskFullReload" under "appSettings".
  * @param {number} [props.kioskReloadTime] - Number of seconds of inactivity before a full page reload is triggered in kiosk mode. Defaults to 600 (10 minutes). Can also be set in the MapsIndoors App Config as "kioskReloadTime" under "appSettings".
+ * @param {string} [props.maxBounds] - Keeps the map inside an area: the user can't pan or zoom out beyond it. Given as "west,south,east,north" (longitude, latitude, longitude, latitude). Also shows the map flat instead of as a globe. This feature is only available for Mapbox.
  */
-function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, primaryColor, logo, appUserRoles, directionsFrom, directionsTo, externalIDs, tileStyle, startZoomLevel, floor, bearing, pitch, gmMapId, useMapProviderModule, kioskOriginLocationId, language, supportsUrlParameters, useKeyboard, timeout, miTransitionLevel, category, searchAllVenues, hideNonMatches, showRoadNames, showExternalIDs, searchExternalLocations, center, useAppTitle, showMapMarkers, mapboxMapStyle, devicePosition, enableKioskFullReload, kioskReloadTime }) {
+function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, primaryColor, logo, appUserRoles, directionsFrom, directionsTo, externalIDs, tileStyle, startZoomLevel, floor, bearing, pitch, gmMapId, useMapProviderModule, kioskOriginLocationId, language, supportsUrlParameters, useKeyboard, timeout, miTransitionLevel, category, searchAllVenues, hideNonMatches, showRoadNames, showExternalIDs, searchExternalLocations, center, useAppTitle, showMapMarkers, mapboxMapStyle, devicePosition, enableKioskFullReload, kioskReloadTime, maxBounds }) {
 
     const [userSelectedLanguage, setUserSelectedLanguage] = useState(false);
     const [mapOptions, setMapOptions] = useState({ brandingColor: primaryColor });
@@ -188,6 +194,11 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     const setMiTransitionLevel = useSetAtom(miTransitionLevelState);
     const setSelectedCategory = useSetAtom(selectedCategoryState);
     const setSearchAllVenues = useSetAtom(searchAllVenuesState);
+    const store = useStore();
+    const setMaxBounds = useSetAtom(maxBoundsState);
+    const mapType = useAtomValue(mapTypeState);
+    const parsedMaxBounds = useMemo(() => getMaxBounds(maxBounds), [maxBounds]);
+    const activeMaxBounds = mapType === mapTypes.Mapbox ? parsedMaxBounds : undefined;
     const setCategory = useSetAtom(categoryState);
     const setHideNonMatches = useSetAtom(hideNonMatchesState);
     const setshowExternalIDs = useSetAtom(showExternalIDsState);
@@ -583,7 +594,7 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     }, [primaryColor, appConfig]);
 
     /*
-     * React on changes in the map options props (primary color, showRoadNames, miTransitionLevel).
+     * React on changes in the map options props (primary color, showRoadNames, miTransitionLevel, maxBounds).
      * This effect updates the mapOptions state accordingly.
      */
     useEffect(() => {
@@ -610,9 +621,20 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
             enableFullScreenButton:
                 typeof appConfig?.appSettings?.enableFullScreenButton === 'string'
                     ? appConfig.appSettings.enableFullScreenButton.trim().toLowerCase() === 'true'
-                    : !!appConfig?.appSettings?.enableFullScreenButton
+                    : !!appConfig?.appSettings?.enableFullScreenButton,
+            ...(parsedMaxBounds && { maxBounds: parsedMaxBounds })
         })
-    }, [primaryColor, showRoadNames, miTransitionLevel, color, showMapMarkers, appConfig]);
+    }, [primaryColor, showRoadNames, miTransitionLevel, color, showMapMarkers, appConfig, parsedMaxBounds]);
+
+    useEffect(() => {
+        setMaxBounds(activeMaxBounds);
+    }, [activeMaxBounds, setMaxBounds]);
+
+    useEffect(() => {
+        if (maxBounds && !parsedMaxBounds) {
+            console.warn(`maxBounds "${maxBounds}" is ignored. Use "west,south,east,north" with west < east and south < north.`);
+        }
+    }, [maxBounds, parsedMaxBounds]);
 
     /*
      * React on changes in the start zoom level prop. If not defined, check if it is defined in app config.
@@ -899,6 +921,8 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
      * @param {object} location
      */
     function locationClicked(location) {
+        if (!isInsideMaxBounds(location, store.get(maxBoundsState))) return;
+
         switch (mapClickActionRef.current) {
             case mapClickActions.SetCurrentLocation:
                 // Do not set the current location if the clicked location is the same as the kioskOriginLocationId,
