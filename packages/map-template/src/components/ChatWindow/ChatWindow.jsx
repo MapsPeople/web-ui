@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
-import { useGemini } from '../../providers/GeminiProvider';
+import { DEBUG, useGemini } from '../../providers/GeminiProvider';
 import { useAtomValue, useAtom } from 'jotai';
 import chatHistoryState from '../../atoms/chatHistoryState';
 import { useInitialChatMessage } from '../../hooks/useInitialChatMessage';
@@ -8,7 +8,6 @@ import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import PropTypes from 'prop-types';
 import './ChatWindow.scss';
 
-const DEBUG = import.meta.env.VITE_GEMINI_DEBUG === 'true';
 import primaryColorState from '../../atoms/primaryColorState';
 import apiKeyState from '../../atoms/apiKeyState';
 import userPositionState from '../../atoms/userPositionState';
@@ -77,6 +76,11 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
         resetSession();
         setChatHistory([]);
     }, [resetSession, setChatHistory]);
+
+    const handleDisclaimerDecline = () => {
+        clearInitialMessage();
+        onClose();
+    };
 
     const handleDisclaimerAccept = useCallback(() => {
         sessionStorage.setItem('chatUsageConsentAccepted', 'true');
@@ -363,7 +367,7 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                 primaryColor={primaryColor}
             />
             {!usageConsentAccepted ? (
-                <UsageConsentOverlay onAccept={handleDisclaimerAccept} onDecline={onClose} />
+                <UsageConsentOverlay onAccept={handleDisclaimerAccept} onDecline={handleDisclaimerDecline} />
             ) : (
                 <>
                     {shouldShowConsentPopup && (
