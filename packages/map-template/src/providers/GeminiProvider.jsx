@@ -1,13 +1,12 @@
 import { createContext, useContext, useCallback, useState, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { processFunctionData } from './processFunctionData';
-import { resolveChatApiUrl } from './resolveChatApiUrl';
+import { API_BASE_URL, DEBUG } from './chatConfig';
 
 // Create the context
 const GeminiContext = createContext();
 
-const API_BASE_URL = resolveChatApiUrl(import.meta.env.VITE_CHAT_API_URL);
-export const DEBUG = import.meta.env.VITE_GEMINI_DEBUG === 'true';
+export { DEBUG };
 
 // Server token limit warnings: APPROACHING from 75% used, CRITICAL from 90%
 const TOKEN_WARNING_STATUS = {
