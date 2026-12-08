@@ -1,5 +1,6 @@
 import { createContext, useContext, useCallback, useState, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
+import { parseChatStreamEvents } from './parseChatStreamEvents';
 import { processFunctionData } from './processFunctionData';
 import { resolveChatApiUrl } from './resolveChatApiUrl';
 
@@ -141,51 +142,36 @@ export function GeminiProvider({ children, enabled }) {
                 // Keep the last incomplete line in the buffer (unless we're done)
                 buffer = !done ? (lines.pop() || '') : '';
 
-                for (const line of lines) {
-                    if (!line.trim() || line.startsWith(':')) continue;
-
-                    // Parse SSE format: "data: {...}"
-                    if (line.startsWith('data: ')) {
-                        // Remove SSE "data: " prefix (6 characters)
-                        const jsonStr = line.slice(6);
-
-                        // Skip completion signal
-                        if (jsonStr === '[DONE]') {
+                for (const chunk of parseChatStreamEvents(lines)) {
+                    try {
+                        // Handle server warning signals without passing them to onUpdate
+                        if (TOKEN_WARNING_STATUS[chunk.warning]) {
+                            streamTokenLimitWarning = chunk.warning;
                             continue;
                         }
 
-                        try {
-                            const chunk = JSON.parse(jsonStr);
-
-                            // Handle server warning signals without passing them to onUpdate
-                            if (TOKEN_WARNING_STATUS[chunk.warning]) {
-                                streamTokenLimitWarning = chunk.warning;
-                                continue;
-                            }
-
-                            // Update consumer with the flag and text
-                            if (onUpdate) {
-                                onUpdate({
-                                    text: chunk.text,
-                                    isThought: chunk.isThought
-                                });
-                            }
-
-                            // Accumulate response text (both thoughts and responses)
-                            fullResponse += chunk.text;
-
-                            // Track function data if present
-                            if (chunk.functionResponse) {
-                                lastFunctionData = chunk.functionResponse;
-                            }
-
-                            // Log tool calls if present
-                            if (chunk.log?.toolCalls) {
-                                DEBUG && console.log('Agent tool calls:\n' + JSON.stringify(chunk.log.toolCalls, null, 2));
-                            }
-                        } catch (parseError) {
-                            console.warn('Failed to parse streaming chunk:', jsonStr, parseError);
+                        // Update consumer with the flag and text
+                        if (onUpdate) {
+                            onUpdate({
+                                text: chunk.text,
+                                isThought: chunk.isThought
+                            });
                         }
+
+                        // Accumulate response text (both thoughts and responses)
+                        fullResponse += chunk.text;
+
+                        // Track function data if present
+                        if (chunk.functionResponse) {
+                            lastFunctionData = chunk.functionResponse;
+                        }
+
+                        // Log tool calls if present
+                        if (chunk.log?.toolCalls) {
+                            DEBUG && console.log('Agent tool calls:\n' + JSON.stringify(chunk.log.toolCalls, null, 2));
+                        }
+                    } catch {
+                        console.warn('Failed to process chat stream event.');
                     }
                 }
 
