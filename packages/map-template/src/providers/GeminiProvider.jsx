@@ -22,9 +22,11 @@ export function GeminiProvider({ children, enabled }) {
     const [sessionStatus, setSessionStatus] = useState('active'); // 'active' | 'warning' | 'critical' | 'exhausted' | 'unavailable'
     const defaultPrompt = '';
     const apiKey = useAtomValue(apiKeyState);
+    const latestApiKeyRef = useRef(apiKey);
 
     // The monthly cap is per solution, so another API key may have Ask available again
     useEffect(() => {
+        latestApiKeyRef.current = apiKey;
         setSessionStatus(status => status === 'unavailable' ? 'active' : status);
     }, [apiKey]);
 
@@ -264,6 +266,7 @@ export function GeminiProvider({ children, enabled }) {
         }
 
         setIsLoading(true);
+        const requestApiKey = latestApiKeyRef.current;
 
         try {
             DEBUG && console.log('Generating response for prompt:', prompt);
@@ -297,7 +300,10 @@ export function GeminiProvider({ children, enabled }) {
             // The chat server answers 503 with this code when the solution's monthly cap is reached.
             // Keyed on the code, not the status: a 503 can also mean the MCP server is down.
             if (error?.message === 'ASK_UNAVAILABLE') {
-                setSessionStatus('unavailable');
+                // A late answer for a previous API key must not disable Ask for the current one
+                if (requestApiKey === latestApiKeyRef.current) {
+                    setSessionStatus('unavailable');
+                }
                 const unavailableMessage = 'ASK_UNAVAILABLE_MESSAGE';
                 if (options.onComplete) {
                     options.onComplete({ response: unavailableMessage, error });

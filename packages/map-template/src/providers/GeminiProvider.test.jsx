@@ -102,6 +102,30 @@ describe('GeminiProvider when the chat server answers ASK_UNAVAILABLE (monthly c
         expect(result.current.sessionStatus).toBe('active');
         expect(result.current.enabled).toBe(true);
     });
+
+    it('keeps Ask available when a request for the previous API key answers after the key changes', async () => {
+        const store = createStore();
+        store.set(apiKeyState, 'capped-solution-key');
+        let answerStream;
+        mockFetch({ stream: new Promise(resolve => { answerStream = resolve; }) });
+        const { result } = renderGemini(store);
+
+        let pending;
+        act(() => {
+            pending = result.current.generateResponse('capped-solution-key', 'Where is the cafe?', { onUpdate: jest.fn() });
+        });
+        await act(async () => {
+            store.set(apiKeyState, 'other-solution-key');
+        });
+        await act(async () => {
+            answerStream(fail(503, { error: 'ASK_UNAVAILABLE' }));
+            await pending;
+        });
+
+        expect(await pending).toBe('ASK_UNAVAILABLE_MESSAGE');
+        expect(result.current.sessionStatus).toBe('active');
+        expect(result.current.enabled).toBe(true);
+    });
 });
 
 describe('GeminiProvider other errors', () => {
