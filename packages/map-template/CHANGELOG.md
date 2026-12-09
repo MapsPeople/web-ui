@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- When the MapsIndoors chat server says Ask with AI isn't available (the solution has reached its monthly limit), the chat answers "Ask isn't available right now." and the Ask with AI button is hidden until the page is reloaded or the API key changes.
 - Added regression tests for location sharing in typed and prefilled chat requests.
 
 ### Fixed

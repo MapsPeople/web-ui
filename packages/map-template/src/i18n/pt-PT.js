@@ -137,6 +137,7 @@ const ptPT = {
     'Session limit reached': 'Limite da sessão atingido',
     'Session limit message': 'A sua sessão atingiu o limite de tokens. Inicie uma nova sessão para continuar.',
     'Start new session': 'Iniciar nova sessão',
+    'Ask unavailable message': 'Perguntar com IA não está disponível de momento.',
     // Location Consent
     'Location consent message': 'Para fornecer direções personalizadas e ajudá-lo a descobrir o que está por perto, a funcionalidade Perguntar com IA gostaria de aceder à sua localização. O chat continua a funcionar sem a sua localização, mas nesse caso terá de indicar um ponto de partida.',
     'Location consent accept': 'Permitir',
