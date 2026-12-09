@@ -5,17 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.1.2] - 2026-12-08
+## [2.1.1] - 2026-12-09
 
 ### Added
 
 - Added regression tests for location sharing in typed and prefilled chat requests.
 
-## [2.1.1] - 2026-12-08
-
 ### Fixed
 
 - Declining the chat usage notice now clears the question carried over from search.
+- Malformed chat stream events no longer include chat content in browser console warnings.
 
 ## [2.1.0] - 2026-12-02
 
