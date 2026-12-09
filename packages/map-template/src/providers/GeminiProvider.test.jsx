@@ -11,7 +11,13 @@ const GENERIC_ERROR = 'I\'m sorry, I encountered an error processing your reques
 const ok = (body = {}) => ({ ok: true, status: 200, json: async () => body });
 const fail = (status, body) => ({ ok: false, status, json: async () => body ?? Promise.reject(new Error('no JSON body')) });
 
-function renderGemini(store = createStore()) {
+function storeWithKey(apiKey) {
+    const store = createStore();
+    store.set(apiKeyState, apiKey);
+    return store;
+}
+
+function renderGemini(store = storeWithKey('api-key')) {
     return renderHook(() => useGemini(), {
         wrapper: ({ children }) => <Provider store={store}><GeminiProvider enabled>{children}</GeminiProvider></Provider>
     });
@@ -22,11 +28,11 @@ function mockFetch(responses) {
     global.fetch = jest.fn(async (url) => responses[url.split('/api/chat/')[1].split('/')[0]] ?? ok());
 }
 
-async function ask(result, { streaming }) {
+async function ask(result, { streaming, apiKey = 'api-key' }) {
     const onComplete = jest.fn();
     let response;
     await act(async () => {
-        response = await result.current.generateResponse('api-key', 'Where is the cafe?', {
+        response = await result.current.generateResponse(apiKey, 'Where is the cafe?', {
             onComplete,
             ...(streaming && { onUpdate: jest.fn() })
         });
@@ -88,11 +94,10 @@ describe('GeminiProvider when the chat server answers ASK_UNAVAILABLE (monthly c
     });
 
     it('makes Ask available again when the API key changes', async () => {
-        const store = createStore();
-        store.set(apiKeyState, 'capped-solution-key');
+        const store = storeWithKey('capped-solution-key');
         mockFetch({ start: fail(503, { error: 'ASK_UNAVAILABLE' }) });
         const { result } = renderGemini(store);
-        await ask(result, { streaming: true });
+        await ask(result, { streaming: true, apiKey: 'capped-solution-key' });
         expect(result.current.enabled).toBe(false);
 
         act(() => {
@@ -103,9 +108,29 @@ describe('GeminiProvider when the chat server answers ASK_UNAVAILABLE (monthly c
         expect(result.current.enabled).toBe(true);
     });
 
+    it('marks Ask unavailable when a request is sent with a new API key before the provider re-renders', async () => {
+        const store = storeWithKey('old-solution-key');
+        let answerStart;
+        mockFetch({ start: new Promise(resolve => { answerStart = resolve; }) });
+        const { result } = renderGemini(store);
+
+        // Like a prefilled chat that sends from a child effect in the same render as the key change
+        let pending;
+        act(() => {
+            store.set(apiKeyState, 'capped-solution-key');
+            pending = result.current.generateResponse('capped-solution-key', 'Where is the cafe?', { onUpdate: jest.fn() });
+        });
+        await act(async () => {
+            answerStart(fail(503, { error: 'ASK_UNAVAILABLE' }));
+            await pending;
+        });
+
+        expect(result.current.sessionStatus).toBe('unavailable');
+        expect(result.current.enabled).toBe(false);
+    });
+
     it('keeps Ask available when a request for the previous API key answers after the key changes', async () => {
-        const store = createStore();
-        store.set(apiKeyState, 'capped-solution-key');
+        const store = storeWithKey('capped-solution-key');
         let answerStream;
         mockFetch({ stream: new Promise(resolve => { answerStream = resolve; }) });
         const { result } = renderGemini(store);

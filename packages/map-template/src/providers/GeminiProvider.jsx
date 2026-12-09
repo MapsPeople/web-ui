@@ -1,6 +1,6 @@
 import { createContext, useContext, useCallback, useState, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
 import apiKeyState from '../atoms/apiKeyState';
 import { parseChatStreamEvents } from './parseChatStreamEvents';
 import { processFunctionData } from './processFunctionData';
@@ -22,11 +22,10 @@ export function GeminiProvider({ children, enabled }) {
     const [sessionStatus, setSessionStatus] = useState('active'); // 'active' | 'warning' | 'critical' | 'exhausted' | 'unavailable'
     const defaultPrompt = '';
     const apiKey = useAtomValue(apiKeyState);
-    const latestApiKeyRef = useRef(apiKey);
+    const store = useStore();
 
     // The monthly cap is per solution, so another API key may have Ask available again
     useEffect(() => {
-        latestApiKeyRef.current = apiKey;
         setSessionStatus(status => status === 'unavailable' ? 'active' : status);
     }, [apiKey]);
 
@@ -266,7 +265,6 @@ export function GeminiProvider({ children, enabled }) {
         }
 
         setIsLoading(true);
-        const requestApiKey = latestApiKeyRef.current;
 
         try {
             DEBUG && console.log('Generating response for prompt:', prompt);
@@ -300,8 +298,9 @@ export function GeminiProvider({ children, enabled }) {
             // The chat server answers 503 with this code when the solution's monthly cap is reached.
             // Keyed on the code, not the status: a 503 can also mean the MCP server is down.
             if (error?.message === 'ASK_UNAVAILABLE') {
-                // A late answer for a previous API key must not disable Ask for the current one
-                if (requestApiKey === latestApiKeyRef.current) {
+                // A late answer for a previous API key must not disable Ask for the current one.
+                // Read the store, not a ref set in an effect: a child can send with a new key before this provider's effects run.
+                if (apiKey === store.get(apiKeyState)) {
                     setSessionStatus('unavailable');
                 }
                 const unavailableMessage = 'ASK_UNAVAILABLE_MESSAGE';
@@ -326,7 +325,7 @@ export function GeminiProvider({ children, enabled }) {
         } finally {
             setIsLoading(false);
         }
-    }, [ensureSession, enabled, handleStreamingResponse, handleNonStreamingResponse]);
+    }, [ensureSession, enabled, handleStreamingResponse, handleNonStreamingResponse, store]);
 
     // Cleanup: end session on unmount
     useEffect(() => {
