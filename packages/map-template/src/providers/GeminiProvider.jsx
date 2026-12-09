@@ -7,7 +7,7 @@ import { resolveChatApiUrl } from './resolveChatApiUrl';
 const GeminiContext = createContext();
 
 const API_BASE_URL = resolveChatApiUrl(import.meta.env.VITE_CHAT_API_URL);
-const DEBUG = import.meta.env.VITE_GEMINI_DEBUG === 'true';
+export const DEBUG = import.meta.env.VITE_GEMINI_DEBUG === 'true';
 
 // Server token limit warnings: APPROACHING from 75% used, CRITICAL from 90%
 const TOKEN_WARNING_STATUS = {
