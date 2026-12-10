@@ -28,4 +28,18 @@
             border: none;
         }
     }
+
+    &__manual-copy {
+        display: grid;
+        gap: var(--spacing-xx-small);
+        box-sizing: border-box;
+        inline-size: min(18rem, calc(100vw - 3rem));
+        padding: var(--spacing-x-small);
+
+        input {
+            box-sizing: border-box;
+            inline-size: 100%;
+            min-inline-size: 0;
+        }
+    }
 }

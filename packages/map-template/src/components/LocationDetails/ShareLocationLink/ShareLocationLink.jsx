@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAtomValue, useSetAtom } from 'jotai';
 import ClickAwayListener from 'react-click-away-listener';
 import PropTypes from 'prop-types';
@@ -29,12 +29,10 @@ ShareLocationLink.propTypes = {
 function ShareLocationLink({ location, buttonClassName }) {
 
     const { t } = useTranslation();
-    const [shareDialogueIsOpen, setShareDialogueIsOpen] = useState(false);
+    const [shareMenu, setShareMenu] = useState(null);
+    const manualCopyInput = useRef(null);
     const shareLink = useAtomValue(shareLinkSelector);
-    const [locationShareLink, setLocationShareLink] = useState();
     const supportsUrlParameters = useAtomValue(supportsUrlParametersState);
-    const [showQRCodeButton, setShowQRCodeButton] = useState(false);
-    const [showCopyButton, setShowCopyButton] = useState(false);
     const kioskLocation = useAtomValue(kioskLocationState);
 
     const setQrCodeLink = useSetAtom(qrCodeLinkState);
@@ -42,39 +40,35 @@ function ShareLocationLink({ location, buttonClassName }) {
 
     const isDesktop = useIsDesktop();
 
-    /*
-     * If the share link or location changes, update the location share link with the locationId query parameter.
-     */
+    const locationShareLink = !kioskLocation && supportsUrlParameters && shareLink && location?.id
+        ? shareLink + '&locationId=' + location.id
+        : null;
+    const shareDialogueIsOpen = Boolean(locationShareLink && shareMenu?.link === locationShareLink);
+    const showManualCopy = shareDialogueIsOpen && shareMenu.manualCopy;
+
     useEffect(() => {
-        if (shareLink && location) {
-            setLocationShareLink(shareLink + '&locationId=' + location.id);
+        if (showManualCopy) {
+            manualCopyInput.current?.focus();
+            manualCopyInput.current?.select();
         }
-    }, [shareLink, location]);
-
-    /*
-     * Evaluate which action buttons to show.
-     */
-    useEffect(() => {
-        // Generally, don't show share buttons if the Map Template is running in "kiosk mode" or is configured not to support query parameters (since in that case a query parameters will not be respected).
-
-        setShowQRCodeButton(!kioskLocation && supportsUrlParameters && isDesktop); // the reason for the isDesktop check is that the QR code is not very useful on mobile devices.
-
-        // Check if the browser supports writing to the clipboard.
-        const canWriteToClipboard = typeof navigator.clipboard?.writeText === 'function';
-        setShowCopyButton(!kioskLocation && supportsUrlParameters && canWriteToClipboard);
-    }, [supportsUrlParameters, kioskLocation, isDesktop]);
+    }, [showManualCopy]);
 
     /**
      * Copy the link to the clipboard.
      */
     const copyLink = async () => {
-        setShareDialogueIsOpen(false);
+        const menu = shareMenu;
         try {
-            await navigator.clipboard.writeText(locationShareLink);
-            setNotificationMessage({ text: t('Link copied'), type: 'success', sticky: false });
+            if (typeof navigator.clipboard?.writeText === 'function') {
+                await navigator.clipboard.writeText(menu.link);
+                setShareMenu(current => current === menu ? null : current);
+                setNotificationMessage({ text: t('Link copied'), type: 'success', sticky: false });
+                return;
+            }
         } catch {
-            setNotificationMessage({ text: t('Could not copy link'), type: 'error', sticky: false });
+            // Embedded maps can expose the Clipboard API even when the host does not delegate clipboard-write.
         }
+        setShareMenu(current => current === menu ? { ...menu, manualCopy: true } : current);
     };
 
     /**
@@ -82,28 +76,34 @@ function ShareLocationLink({ location, buttonClassName }) {
      */
     const showQRCode = () => {
         setQrCodeLink(locationShareLink);
-        setShareDialogueIsOpen(false);
+        setShareMenu(null);
     };
 
-    return (showQRCodeButton || showCopyButton) && <div className="share-location-link">
-        <button className={buttonClassName} onClick={() => setShareDialogueIsOpen(isOpen => !isOpen)} title={t('Share')} aria-label={t('Share')}>
+    return locationShareLink && <div className="share-location-link">
+        <button className={buttonClassName} onClick={() => setShareMenu(shareDialogueIsOpen ? null : { link: locationShareLink, manualCopy: false })}
+            title={t('Share')} aria-label={t('Share')} aria-expanded={shareDialogueIsOpen}>
             <ShareIcon />
         </button>
 
         { /* We use the ClickAwayListener to make sure that the dialogue closes when the user clicks outside/away from it. */ }
-        {shareDialogueIsOpen && <ClickAwayListener onClickAway={() => setShareDialogueIsOpen(false)}>
+        {shareDialogueIsOpen && <ClickAwayListener onClickAway={() => setShareMenu(null)}>
             <ul>
-
-                {/* Make a button to copy the link */}
-                {showCopyButton &&<li>
-                    <button className={buttonClassName} onClick={() => copyLink()}>
-                        <ChainLinkIcon />
-                        {t('Copy link')}
-                    </button>
-                </li>}
+                <li>
+                    {showManualCopy ? (
+                        <label className="share-location-link__manual-copy">
+                            {t('Copy the link manually')}
+                            <input type="text" readOnly ref={manualCopyInput} value={locationShareLink} />
+                        </label>
+                    ) : (
+                        <button className={buttonClassName} onClick={copyLink}>
+                            <ChainLinkIcon />
+                            {t('Copy link')}
+                        </button>
+                    )}
+                </li>
 
                 {/* Make a button to show a QR code */}
-                {showQRCodeButton && <li>
+                {isDesktop && <li>
                     <button className={buttonClassName} onClick={() => showQRCode()}>
                         <QRCodeIcon />
                         {t('QR Code')}

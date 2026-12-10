@@ -87,6 +87,7 @@ const en = {
     'Share': 'Share',
     'Share route': 'Share route',
     'Copy link': 'Copy link',
+    'Copy the link manually': 'Copy the link manually',
     'Link copied': 'Link copied',
     'Could not share route': 'Could not share route',
     'Could not copy link': 'Could not copy link',
