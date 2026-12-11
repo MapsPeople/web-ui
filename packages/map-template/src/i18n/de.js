@@ -123,6 +123,8 @@ const de = {
     'AI is responding': 'KI antwortet',
     'Open chat': 'Chat öffnen',
     'Close chat': 'Chat schließen',
+    'Chat character count': '{{used}} von {{limit}} Zeichen',
+    'Chat message too long': 'Kürze deine Nachricht auf höchstens {{limit}} Zeichen und versuche es erneut.',
     'Chat message': 'Chatnachricht',
     'Send message': 'Nachricht senden',
     // Ask with AI - Usage Consent

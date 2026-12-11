@@ -123,6 +123,8 @@ const ja = {
     'AI is responding': 'AIが応答中',
     'Open chat': 'チャットを開く',
     'Close chat': 'チャットを閉じる',
+    'Chat character count': '{{limit}} 文字中 {{used}} 文字',
+    'Chat message too long': 'メッセージを {{limit}} 文字以内に短くして、もう一度お試しください。',
     'Chat message': 'チャットメッセージ',
     'Send message': 'メッセージを送信',
     // Ask with AI - Usage Consent

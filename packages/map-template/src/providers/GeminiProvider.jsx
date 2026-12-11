@@ -1,3 +1,5 @@
+import i18n from 'i18next';
+import { MAX_MESSAGE_LENGTH } from '../constants/chat';
 import { createContext, useContext, useCallback, useState, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { useAtomValue, useStore } from 'jotai';
@@ -286,6 +288,12 @@ export function GeminiProvider({ children, enabled }) {
 
             return await handleNonStreamingResponse(sessionId, prompt, extra, onComplete);
         } catch (error) {
+            if (error?.message === 'MESSAGE_TOO_LONG') {
+                const response = i18n.t('Chat message too long', { limit: MAX_MESSAGE_LENGTH });
+                options.onComplete?.({ response, error });
+                return response;
+            }
+
             if (error?.message === 'SESSION_TOKEN_LIMIT_EXCEEDED') {
                 setSessionStatus('exhausted');
                 const limitMessage = 'SESSION_LIMIT_MESSAGE';

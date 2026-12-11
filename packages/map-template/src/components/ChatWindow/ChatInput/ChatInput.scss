@@ -1,10 +1,16 @@
 .chat-input {
-    display: flex;
-    gap: var(--spacing-small);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--spacing-small);
     padding: var(--spacing-small);
     border-bottom: 1px solid var(--color-gray-30);
     background-color: var(--color-white-white);
     flex-shrink: 0;
+}
+
+.chat-input__counter {
+    grid-column: 1;
+    text-align: end;
 }
 
 .chat-input__wrapper {
@@ -47,6 +53,7 @@
     font-size: var(--font-size-medium);
     font-family: inherit;
     resize: none;
+    min-width: 0;
     min-height: 40px;
     max-height: 120px;
     line-height: 1.5;

@@ -123,6 +123,8 @@ const da = {
     'AI is responding': 'AI svarer',
     'Open chat': 'Åbn chat',
     'Close chat': 'Luk chat',
+    'Chat character count': '{{used}} af {{limit}} tegn',
+    'Chat message too long': 'Forkort din besked til højst {{limit}} tegn, og prøv igen.',
     'Chat message': 'Chatbesked',
     'Send message': 'Send besked',
     // Ask with AI - Usage Consent

@@ -1,15 +1,18 @@
-import { useRef, useCallback, useEffect, useState } from 'react';
+import { useId, useRef, useCallback, useEffect, useState } from 'react';
 import i18n from 'i18next';
 import ChatModeIcon from '../../../assets/chat-mode-icon.svg?react';
 import CloseIcon from '../../../assets/close.svg?react';
 import SendIcon from '../../../assets/send.svg?react';
 import { useIsDesktop } from '../../../hooks/useIsDesktop';
+import { MAX_MESSAGE_LENGTH } from '../../../constants/chat';
 import PropTypes from 'prop-types';
 import './ChatInput.scss';
 
 function ChatInput({ onSendMessage, isLoading, onClose, disabled, inputDisabled, primaryColor }) {
     const inputRef = useRef(null);
     const [inputValue, setInputValue] = useState('');
+    const counterId = useId();
+    const showCounter = inputValue.length >= MAX_MESSAGE_LENGTH - 100;
     const isDesktop = useIsDesktop();
 
     // Auto-focus input on mount only on desktop and when not disabled
@@ -56,6 +59,8 @@ function ChatInput({ onSendMessage, isLoading, onClose, disabled, inputDisabled,
                 <textarea
                     ref={inputRef}
                     value={inputValue}
+                    maxLength={MAX_MESSAGE_LENGTH}
+                    aria-describedby={showCounter ? counterId : undefined}
                     onChange={(e) => setInputValue(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder="Ask or search about anything"
@@ -87,6 +92,9 @@ function ChatInput({ onSendMessage, isLoading, onClose, disabled, inputDisabled,
             >
                 <CloseIcon />
             </button>
+            <small className="chat-input__counter" id={counterId} role="status">
+                {showCounter && i18n.t('Chat character count', { used: inputValue.length, limit: MAX_MESSAGE_LENGTH })}
+            </small>
         </div>
     );
 }

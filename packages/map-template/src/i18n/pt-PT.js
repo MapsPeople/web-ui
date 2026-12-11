@@ -123,6 +123,8 @@ const ptPT = {
     'AI is responding': 'A IA está a responder',
     'Open chat': 'Abrir o chat',
     'Close chat': 'Fechar o chat',
+    'Chat character count': '{{used}} de {{limit}} caracteres',
+    'Chat message too long': 'Reduza a sua mensagem para um máximo de {{limit}} caracteres e tente novamente.',
     'Chat message': 'Mensagem do chat',
     'Send message': 'Enviar mensagem',
     // Ask with AI - Usage Consent

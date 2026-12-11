@@ -123,6 +123,8 @@ const ceb = {
     'AI is responding': 'Nagtubag ang AI',
     'Open chat': 'Ablihi ang chat',
     'Close chat': 'Isira ang chat',
+    'Chat character count': '{{used}} sa {{limit}} ka karakter',
+    'Chat message too long': 'Pamuboa ang imong mensahe ngadto sa {{limit}} ka karakter o mas gamay, unya sulayi pag-usab.',
     'Chat message': 'Mensahe sa chat',
     'Send message': 'Ipadala ang mensahe',
     // Ask with AI - Usage Consent

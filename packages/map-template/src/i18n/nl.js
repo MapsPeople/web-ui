@@ -123,6 +123,8 @@ const nl = {
     'AI is responding': 'AI antwoordt',
     'Open chat': 'Chat openen',
     'Close chat': 'Chat sluiten',
+    'Chat character count': '{{used}} van {{limit}} tekens',
+    'Chat message too long': 'Kort je bericht in tot maximaal {{limit}} tekens en probeer het opnieuw.',
     'Chat message': 'Chatbericht',
     'Send message': 'Bericht verzenden',
     // Ask with AI - Usage Consent
