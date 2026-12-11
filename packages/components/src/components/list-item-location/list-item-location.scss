@@ -10,7 +10,6 @@
 @use "../../global/global";
 
 :host {
-    padding: 1rem;
     @include font.size(medium);
     @include font.weight(large);
     @include font.leading(medium);
@@ -18,12 +17,31 @@
     @include font.family(system);
     @include border.radius(large);
     @include background-color.gray(10);
+    display: block;
+    cursor: pointer;
+    border: 1px solid variables.$color-gray-30;
+}
+
+// Clicks still reach the host's handler; the button adds keyboard access.
+button {
+    all: unset;
+    box-sizing: border-box;
     display: flex;
     flex-direction: row;
     align-items: center;
-    cursor: pointer;
     gap: 1rem;
-    border: 1px solid variables.$color-gray-30;
+    width: 100%;
+    padding: 1rem;
+    border-radius: inherit;
+
+    &:focus-visible {
+        outline: 2px solid var(--mi-focus-ring-color, currentColor);
+        outline-offset: -2px;
+    }
+
+    &:disabled {
+        cursor: default;
+    }
 }
 
 :host(:hover), :host(.hovered) {

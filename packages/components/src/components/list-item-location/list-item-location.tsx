@@ -50,6 +50,11 @@ export class ListItemLocation {
      */
     @Prop() level: string;
 
+    /**
+     * @description Disables the item so it can't be clicked or reached with the keyboard.
+     */
+    @Prop() disabled: boolean = false;
+
     @Watch("icon")
     iconChanged(): void {
         this.iconURLToRender =
@@ -103,6 +108,9 @@ export class ListItemLocation {
      * @memberof List
      */
     locationClickedHandler(location): void {
+        if (this.disabled) {
+            return;
+        }
         this.locationClicked.emit(location);
     }
 
@@ -258,24 +266,26 @@ export class ListItemLocation {
                     role="listitem"
                     onClick={() => this.locationClickedHandler(this.location)}
                 >
-                    {this.iconURLToRender ? this.renderIcon() : null}
+                    <button type="button" disabled={this.disabled}>
+                        {this.iconURLToRender ? this.renderIcon() : null}
 
-                    <div class="details">
-                        <p class="details-title">
-                            {this.location.properties.name}
-                        </p>
-                        <mi-location-info
-                            level={this.level}
-                            ref={(el) =>
-                                (this.infoElement =
-                                    el as HTMLMiLocationInfoElement)
-                            }
-                            showExternalId={this.showExternalId}
-                        ></mi-location-info>
-                    </div>
+                        <div class="details">
+                            <p class="details-title">
+                                {this.location.properties.name}
+                            </p>
+                            <mi-location-info
+                                level={this.level}
+                                ref={(el) =>
+                                    (this.infoElement =
+                                        el as HTMLMiLocationInfoElement)
+                                }
+                                showExternalId={this.showExternalId}
+                            ></mi-location-info>
+                        </div>
 
-                    {typeof this.location.properties.geodesicDistance ===
-                        "number" && this.renderDistance()}
+                        {typeof this.location.properties.geodesicDistance ===
+                            "number" && this.renderDistance()}
+                    </button>
                 </Host>
             )
         );
@@ -294,6 +304,7 @@ export class ListItemLocation {
             <div class="img-container">
                 <img
                     {...this.iconAttributes}
+                    alt=""
                     ref={(el) => (this.imageElement = el as HTMLImageElement)}
                     src={iconURL}
                 />

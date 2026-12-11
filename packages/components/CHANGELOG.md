@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **mi-list-item-location**: New `disabled` prop. A disabled item can't be clicked or reached with the keyboard.
+
+### Fixed
+
+- **mi-list-item-location**: The item can be reached with Tab and opened with Enter or Space. Its content is now inside a button; it looks the same and mouse and touch work as before. The icon is marked as decorative.
+- **mi-route-instructions-step**, **mi-route-instructions-step-header**: The sub-step toggle is a button that can be reached with Tab and used with Enter or Space. Screen readers announce it by the new optional `detailedSteps` translation (default "Detailed steps") and say whether it is expanded.
+
 ## [13.37.10] - 2026-11-30
 
 ### Changed

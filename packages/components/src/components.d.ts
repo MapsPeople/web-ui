@@ -389,6 +389,11 @@ export namespace Components {
     }
     interface MiListItemLocation {
         /**
+          * @description Disables the item so it can't be clicked or reached with the keyboard.
+          * @default false
+         */
+        "disabled": boolean;
+        /**
           * @description Optional URL or image element to render as icon for the Location. If not set, imageURL on the Location data will be used.
           * @type {string | HTMLImageElement}
          */
@@ -2175,6 +2180,11 @@ declare namespace LocalJSX {
     }
     interface MiListItemLocation {
         /**
+          * @description Disables the item so it can't be clicked or reached with the keyboard.
+          * @default false
+         */
+        "disabled"?: boolean;
+        /**
           * @description Optional URL or image element to render as icon for the Location. If not set, imageURL on the Location data will be used.
           * @type {string | HTMLImageElement}
          */
@@ -3109,6 +3119,7 @@ declare namespace LocalJSX {
         "unit": UnitSystem;
         "icon": string | HTMLImageElement;
         "level": string;
+        "disabled": boolean;
         "iconBadge": string;
         "iconBadgeValue": string;
     }
