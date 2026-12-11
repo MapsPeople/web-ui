@@ -62,6 +62,7 @@ function ListItemLocation({ location, locationClicked, icon, isHovered, disableH
         const { current } = elementRef;
 
         current.location = location;
+        current.disabled = location.properties.locationSettings?.selectable === false;
 
         current.icon = icon ? icon : mapsIndoorsInstance.getDisplayRule(location).icon;
 

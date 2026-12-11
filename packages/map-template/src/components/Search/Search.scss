@@ -37,6 +37,16 @@
         }
     }
 
+    &__results-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-x-small);
+
+        > * {
+            height: fit-content;
+        }
+    }
+
 
     &__scroll-buttons {
         position: fixed;

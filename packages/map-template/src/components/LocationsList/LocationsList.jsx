@@ -55,7 +55,7 @@ function LocationsList({ onBack, onLocationClick, locations, onSetSize }) {
                 </button>
             </div>
             <div className="locations-list__scrollable prevent-scroll">
-                <div className="locations-list__list">
+                <div role="list" className="locations-list__list">
                     {locations?.map(location =>
                         <ListItemLocation
                             key={location.id}

@@ -58,6 +58,7 @@ const it = {
     'Go sharp right': 'Svolta a destra',
     'Go slight right': 'Gira leggermente a destra',
     'Turn around': 'Girati',
+    'Detailed steps': 'Passaggi dettagliati',
     // Wayfinding component
     'Switch': 'Inverti',
     'Avoid stairs and escalators': 'Evita scale e scale mobili',

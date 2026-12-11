@@ -58,6 +58,7 @@ const ko = {
     'Go sharp right': '크게 우회전하세요',
     'Go slight right': '약간 우회전하세요',
     'Turn around': '유턴하세요',
+    'Detailed steps': '자세한 단계',
     // Wayfinding component
     'Switch': '바꾸기',
     'Avoid stairs and escalators': '계단과 에스컬레이터 피하기',

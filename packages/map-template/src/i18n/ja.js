@@ -58,6 +58,7 @@ const ja = {
     'Go sharp right': '大きく右に曲がります',
     'Go slight right': '緩やかに右に曲がります',
     'Turn around': 'Uターンします',
+    'Detailed steps': '詳細な手順',
     // Wayfinding component
     'Switch': '入れ替え',
     'Avoid stairs and escalators': '階段・エスカレーターを避ける',

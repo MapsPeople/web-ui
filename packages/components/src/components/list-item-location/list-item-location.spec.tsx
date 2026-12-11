@@ -1,4 +1,4 @@
-import { newSpecPage } from '@stencil/core/testing';
+import { newSpecPage, SpecPage } from '@stencil/core/testing';
 import { ListItemLocation } from './list-item-location';
 import { h } from '@stencil/core';
 import { UnitSystem } from '../../enums/unit-system.enum';
@@ -158,6 +158,48 @@ describe('mi-list-item-location', () => {
             await page.waitForChanges();
 
             expect(renderedSrc(page)).toBe(dataUrl);
+        });
+
+        it('marks the icon as decorative', async (): Promise<void> => {
+            const { page } = await renderWithObjectFitSupport({ location: locationItem, icon: mapsIndoorsUrl });
+
+            expect(page.body.querySelector('img').getAttribute('alt')).toBe('');
+        });
+    });
+
+    describe('keyboard access', () => {
+        const render = (disabled = false): Promise<SpecPage> => newSpecPage({
+            components: [ListItemLocation],
+            template: () => (
+                <mi-list-item-location location={locationItem} disabled={disabled}></mi-list-item-location>
+            ),
+            supportsShadowDom: false
+        });
+
+        it('renders the content inside a button that emits locationClicked', async (): Promise<void> => {
+            const page = await render();
+            const button = page.root.querySelector('button');
+            const clicked = jest.fn();
+            page.root.addEventListener('locationClicked', clicked);
+
+            button.click();
+
+            expect(page.root.getAttribute('role')).toBe('listitem');
+            expect(button.getAttribute('type')).toBe('button');
+            expect(button.querySelector('.details-title').textContent).toBe('Cabinet Room');
+            expect(clicked).toHaveBeenCalledTimes(1);
+            expect(clicked.mock.calls[0][0].detail).toBe(locationItem);
+        });
+
+        it('disables the button and stops locationClicked when disabled is set', async (): Promise<void> => {
+            const page = await render(true);
+            const clicked = jest.fn();
+            page.root.addEventListener('locationClicked', clicked);
+
+            page.root.click();
+
+            expect(page.root.querySelector('button').hasAttribute('disabled')).toBe(true);
+            expect(clicked).not.toHaveBeenCalled();
         });
     });
 

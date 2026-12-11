@@ -629,14 +629,16 @@ function Wayfinding({ onStartDirections, onBack, directionsToLocation, direction
             {searchResults.length > 0 &&
                 <div className="wayfinding__scrollable">
                     <div className="wayfinding__results">
-                        {searchResults.map(location =>
-                            <ListItemLocation
-                                key={location.id}
-                                icon={(location.properties.type === 'google_places' || location.properties.type === 'mapbox_places') ? externalLocationIcon : undefined}
-                                location={location}
-                                locationClicked={e => locationClickHandler(e)}
-                                disableHover={true} />
-                        )}
+                        <div role="list" className="wayfinding__results-list">
+                            {searchResults.map(location =>
+                                <ListItemLocation
+                                    key={location.id}
+                                    icon={(location.properties.type === 'google_places' || location.properties.type === 'mapbox_places') ? externalLocationIcon : undefined}
+                                    location={location}
+                                    locationClicked={e => locationClickHandler(e)}
+                                    disableHover={true} />
+                            )}
+                        </div>
                         {hasGooglePlaces && <img className="wayfinding__google" alt="Powered by Google" src={GooglePlaces} />}
                     </div>
                 </div>}

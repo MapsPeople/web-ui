@@ -58,6 +58,7 @@ const ceb = {
     'Go sharp right': 'Liko og hait sa tuo',
     'Go slight right': 'Liko og gamay sa tuo',
     'Turn around': 'Liko balik',
+    'Detailed steps': 'Detalyadong mga lakang',
     // Wayfinding component
     'Switch': 'Baylo',
     'Avoid stairs and escalators': 'Likayi ang hagdanan ug escalator',

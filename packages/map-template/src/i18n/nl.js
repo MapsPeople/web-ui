@@ -58,6 +58,7 @@ const nl = {
     'Go sharp right': 'Ga scherp naar rechts',
     'Go slight right': 'Ga lichtjes naar rechts',
     'Turn around': 'Draai je om',
+    'Detailed steps': 'Gedetailleerde stappen',
     // Wayfinding component
     'Switch': 'Schakelaar',
     'Avoid stairs and escalators': 'Vermijd trappen en roltrappen',

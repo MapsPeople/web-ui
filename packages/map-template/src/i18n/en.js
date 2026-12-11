@@ -58,6 +58,7 @@ const en = {
     'Go sharp right': 'Go sharp right',
     'Go slight right': 'Go slight right',
     'Turn around': 'Turn around',
+    'Detailed steps': 'Detailed steps',
     // Wayfinding component
     'Switch': 'Switch',
     'Avoid stairs and escalators': 'Avoid stairs and escalators',

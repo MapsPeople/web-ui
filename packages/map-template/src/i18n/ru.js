@@ -58,6 +58,7 @@ const ru = {
     'Go sharp right': 'Резко поверните направо',
     'Go slight right': 'Плавно поверните направо',
     'Turn around': 'Развернитесь',
+    'Detailed steps': 'Подробные шаги',
     // Wayfinding component
     'Switch': 'Поменять местами',
     'Avoid stairs and escalators': 'Избегать лестниц и эскалаторов',

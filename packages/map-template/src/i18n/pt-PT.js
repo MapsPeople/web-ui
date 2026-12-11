@@ -58,6 +58,7 @@ const ptPT = {
     'Go sharp right': 'Vire acentuadamente à direita',
     'Go slight right': 'Vire ligeiramente à direita',
     'Turn around': 'Inverta o sentido',
+    'Detailed steps': 'Passos detalhados',
     // Wayfinding component
     'Switch': 'Trocar',
     'Avoid stairs and escalators': 'Evitar escadas e escadas rolantes',

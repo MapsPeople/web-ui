@@ -110,6 +110,11 @@
         }
     }
 
+    &__results-list {
+        display: grid;
+        gap: var(--spacing-x-small);
+    }
+
     &__info {
         display: grid;
         gap: var(--spacing-x-small);

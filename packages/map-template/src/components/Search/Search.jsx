@@ -899,14 +899,16 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
                     )}
 
                     {/* Show locations when there are any searchResults */}
-                    {searchResults.map(location =>
-                        <ListItemLocation
-                            key={location.id}
-                            location={location}
-                            locationClicked={() => onLocationClicked(location)}
-                            isHovered={location?.id === hoveredLocation?.id}
-                        />
-                    )}
+                    <div role="list" className="search__results-list">
+                        {searchResults.map(location =>
+                            <ListItemLocation
+                                key={location.id}
+                                location={location}
+                                locationClicked={() => onLocationClicked(location)}
+                                isHovered={location?.id === hoveredLocation?.id}
+                            />
+                        )}
+                    </div>
 
                     {searchResults.length < revealedResults.locations.length && (
                         <button type="button" className="search__show-more" onClick={showMoreResults}>

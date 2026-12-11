@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Search results, route suggestions and the locations list can be picked with the keyboard (Tab, then Enter or Space), and screen readers announce each as a list. Non-selectable locations stay unavailable, also by keyboard.
+- The toggle that shows a route step's detailed steps can be used with the keyboard and is announced as "Detailed steps", expanded or collapsed, in all 16 languages.
+
 ## [2.1.1] - 2026-12-09
 
 ### Added

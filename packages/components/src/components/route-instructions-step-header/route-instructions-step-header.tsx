@@ -72,12 +72,17 @@ export class RouteInstructionsStepHeader implements ComponentInterface {
         const toggleIcon = this.substepsAreOpen ? 'chevron-down' : 'chevron-up';
 
         return (
-            <span class='step-header__toggle' onClick={(): void => this.toggleSubsteps()}>
+            <button
+                type="button"
+                class='step-header__toggle'
+                aria-expanded={String(this.substepsAreOpen)}
+                aria-label={this.translationsData.detailedSteps ?? 'Detailed steps'}
+                onClick={(): void => this.toggleSubsteps()}>
                 <mi-icon
                     part="step-toggle"
                     icon-name={toggleIcon}>
                 </mi-icon>
-            </span>
+            </button>
         );
     }
 
