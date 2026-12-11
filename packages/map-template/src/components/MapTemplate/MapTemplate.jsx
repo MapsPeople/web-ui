@@ -294,8 +294,8 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
             miSdkApiTag.setAttribute('type', 'text/javascript');
             // Keep the root index.html on the same version / integrity, and dev-shell/index.html on the same version
             // with the dev SDK's integrity (sdk/dev/<version>/sri-hash.txt). scripts/check-sdk-version.sh checks both.
-            miSdkApiTag.setAttribute('src', 'https://app.mapsindoors.com/mapsindoors/js/sdk/4.62.4/mapsindoors-4.62.4.js.gz');
-            miSdkApiTag.setAttribute('integrity', 'sha384-+EJMwnpYJOPY9QkoEL1JMjf+Pcqd8dyu2l+SWBghAeCwuoTld0Xdq2H/DzlBrA3o');
+            miSdkApiTag.setAttribute('src', 'https://app.mapsindoors.com/mapsindoors/js/sdk/4.63.0/mapsindoors-4.63.0.js.gz');
+            miSdkApiTag.setAttribute('integrity', 'sha384-3hCndGc9NR0/7CFXt5LMdBHkj7E74dVw7Qy35LfFPL5yozzvEZZyno/2rRazxDnx');
             miSdkApiTag.setAttribute('crossorigin', 'anonymous');
             document.body.appendChild(miSdkApiTag);
             miSdkApiTag.onload = () => {
