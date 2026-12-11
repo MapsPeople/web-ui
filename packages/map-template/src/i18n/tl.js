@@ -58,6 +58,7 @@ const tl = {
     'Go sharp right': 'Kumanan nang matalim',
     'Go slight right': 'Kumanan nang bahagya',
     'Turn around': 'Umikot pabalik',
+    'Detailed steps': 'Detalyadong mga hakbang',
     // Wayfinding component
     'Switch': 'Magpalit',
     'Avoid stairs and escalators': 'Iwasan ang hagdan at escalator',

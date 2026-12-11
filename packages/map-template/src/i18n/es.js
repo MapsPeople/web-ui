@@ -58,6 +58,7 @@ const es = {
     'Go sharp right': 'Vaya bruscamente a la derecha',
     'Go slight right': 'Vaya ligeramente a la derecha',
     'Turn around': 'Giro de vuelta',
+    'Detailed steps': 'Pasos detallados',
     // Wayfinding component
     'Switch': 'Cambiar',
     'Avoid stairs and escalators': 'Evitar escaleras y escaleras mecánicas',

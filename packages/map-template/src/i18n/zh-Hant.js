@@ -58,6 +58,7 @@ const zhHant = {
       'Go sharp right': '向右急轉',
       'Go slight right': '稍向右',
       'Turn around': '迴轉',
+      'Detailed steps': '詳細步驟',
       // Wayfinding component
       'Switch': '切換',
       'Avoid stairs and escalators': '避開樓梯與手扶梯',

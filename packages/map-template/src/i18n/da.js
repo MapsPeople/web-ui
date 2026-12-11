@@ -58,6 +58,7 @@ const da = {
     'Go sharp right': 'Drej skarpt til højre',
     'Go slight right': 'Drej en smule til højre',
     'Turn around': 'Vend om',
+    'Detailed steps': 'Detaljerede trin',
     // Wayfinding component
     'Switch': 'Skift',
     'Avoid stairs and escalators': 'Undgå trapper og rulletrapper',

@@ -58,6 +58,7 @@ const fr = {
     'Go sharp right': 'Allez directement à droite',
     'Go slight right': 'Allez légèrement à droite',
     'Turn around': 'Faite demi-tour',
+    'Detailed steps': 'Étapes détaillées',
     // Wayfinding component
     'Switch': 'Changer',
     'Avoid stairs and escalators': 'Éviter les escaliers et les escalators',

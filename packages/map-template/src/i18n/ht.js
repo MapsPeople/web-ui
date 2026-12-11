@@ -58,6 +58,7 @@ const ht = {
     'Go sharp right': 'Vire sèk adwat',
     'Go slight right': 'Vire yon ti kras adwat',
     'Turn around': 'Fè yon demi-tou',
+    'Detailed steps': 'Etap detaye',
     // Wayfinding component
     'Switch': 'Chanje plas',
     'Avoid stairs and escalators': 'Evite eskalye ak eskalatè',

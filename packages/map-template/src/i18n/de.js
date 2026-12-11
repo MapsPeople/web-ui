@@ -58,6 +58,7 @@ const de = {
     'Go sharp right': 'Scharf rechts abbiegen',
     'Go slight right': 'Leicht rechts abbiegen',
     'Turn around': 'Umdrehen',
+    'Detailed steps': 'Detaillierte Schritte',
     // Wayfinding component
     'Switch': 'Umkehren',
     'Avoid stairs and escalators': 'Treppen und Rolltreppen vermeiden',

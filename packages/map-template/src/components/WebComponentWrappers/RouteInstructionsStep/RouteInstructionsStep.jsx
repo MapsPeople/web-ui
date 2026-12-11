@@ -75,7 +75,8 @@ const RouteInstructionsStep = forwardRef(function RouteInstructionsStepComponent
         days: t('d'),
         hours: t('h'),
         minutes: t('min'),
-        rideTheBus: t('Ride the bus')
+        rideTheBus: t('Ride the bus'),
+        detailedSteps: t('Detailed steps')
     };
 
     useEffect(() => {
