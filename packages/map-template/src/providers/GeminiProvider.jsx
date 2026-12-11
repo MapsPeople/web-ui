@@ -1,13 +1,15 @@
 import { createContext, useContext, useCallback, useState, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
+import { useAtomValue, useStore } from 'jotai';
+import apiKeyState from '../atoms/apiKeyState';
+import { parseChatStreamEvents } from './parseChatStreamEvents';
 import { processFunctionData } from './processFunctionData';
-import { resolveChatApiUrl } from './resolveChatApiUrl';
+import { API_BASE_URL, DEBUG } from './chatConfig';
 
 // Create the context
 const GeminiContext = createContext();
 
-const API_BASE_URL = resolveChatApiUrl(import.meta.env.VITE_CHAT_API_URL);
-const DEBUG = import.meta.env.VITE_GEMINI_DEBUG === 'true';
+export { DEBUG };
 
 // Server token limit warnings: APPROACHING from 75% used, CRITICAL from 90%
 const TOKEN_WARNING_STATUS = {
@@ -17,8 +19,15 @@ const TOKEN_WARNING_STATUS = {
 
 export function GeminiProvider({ children, enabled }) {
     const [isLoading, setIsLoading] = useState(false);
-    const [sessionStatus, setSessionStatus] = useState('active'); // 'active' | 'warning' | 'critical' | 'exhausted'
+    const [sessionStatus, setSessionStatus] = useState('active'); // 'active' | 'warning' | 'critical' | 'exhausted' | 'unavailable'
     const defaultPrompt = '';
+    const apiKey = useAtomValue(apiKeyState);
+    const store = useStore();
+
+    // The monthly cap is per solution, so another API key may have Ask available again
+    useEffect(() => {
+        setSessionStatus(status => status === 'unavailable' ? 'active' : status);
+    }, [apiKey]);
 
     // Store session info - using refs to track current session without causing re-renders
     const sessionIdRef = useRef(null);
@@ -34,7 +43,8 @@ export function GeminiProvider({ children, enabled }) {
             sessionIdRef.current = null;
             currentApiKeyRef.current = null;
         }
-        setSessionStatus('active');
+        // 'unavailable' (the solution's monthly cap is reached) lasts until the page reloads or the API key changes
+        setSessionStatus(status => status === 'unavailable' ? status : 'active');
     }, []);
 
     // Helper function to create or get session
@@ -50,7 +60,7 @@ export function GeminiProvider({ children, enabled }) {
             currentApiKeyRef.current !== apiKey;
 
         if (needsNewSession) {
-            setSessionStatus('active');
+            setSessionStatus(status => status === 'unavailable' ? status : 'active');
 
             // If we have an old session, clean it up first
             if (sessionIdRef.current) {
@@ -141,51 +151,36 @@ export function GeminiProvider({ children, enabled }) {
                 // Keep the last incomplete line in the buffer (unless we're done)
                 buffer = !done ? (lines.pop() || '') : '';
 
-                for (const line of lines) {
-                    if (!line.trim() || line.startsWith(':')) continue;
-
-                    // Parse SSE format: "data: {...}"
-                    if (line.startsWith('data: ')) {
-                        // Remove SSE "data: " prefix (6 characters)
-                        const jsonStr = line.slice(6);
-
-                        // Skip completion signal
-                        if (jsonStr === '[DONE]') {
+                for (const chunk of parseChatStreamEvents(lines)) {
+                    try {
+                        // Handle server warning signals without passing them to onUpdate
+                        if (TOKEN_WARNING_STATUS[chunk.warning]) {
+                            streamTokenLimitWarning = chunk.warning;
                             continue;
                         }
 
-                        try {
-                            const chunk = JSON.parse(jsonStr);
-
-                            // Handle server warning signals without passing them to onUpdate
-                            if (TOKEN_WARNING_STATUS[chunk.warning]) {
-                                streamTokenLimitWarning = chunk.warning;
-                                continue;
-                            }
-
-                            // Update consumer with the flag and text
-                            if (onUpdate) {
-                                onUpdate({
-                                    text: chunk.text,
-                                    isThought: chunk.isThought
-                                });
-                            }
-
-                            // Accumulate response text (both thoughts and responses)
-                            fullResponse += chunk.text;
-
-                            // Track function data if present
-                            if (chunk.functionResponse) {
-                                lastFunctionData = chunk.functionResponse;
-                            }
-
-                            // Log tool calls if present
-                            if (chunk.log?.toolCalls) {
-                                DEBUG && console.log('Agent tool calls:\n' + JSON.stringify(chunk.log.toolCalls, null, 2));
-                            }
-                        } catch (parseError) {
-                            console.warn('Failed to parse streaming chunk:', jsonStr, parseError);
+                        // Update consumer with the flag and text
+                        if (onUpdate) {
+                            onUpdate({
+                                text: chunk.text,
+                                isThought: chunk.isThought
+                            });
                         }
+
+                        // Accumulate response text (both thoughts and responses)
+                        fullResponse += chunk.text;
+
+                        // Track function data if present
+                        if (chunk.functionResponse) {
+                            lastFunctionData = chunk.functionResponse;
+                        }
+
+                        // Log tool calls if present
+                        if (chunk.log?.toolCalls) {
+                            DEBUG && console.log('Agent tool calls:\n' + JSON.stringify(chunk.log.toolCalls, null, 2));
+                        }
+                    } catch {
+                        console.warn('Failed to process chat stream event.');
                     }
                 }
 
@@ -300,6 +295,21 @@ export function GeminiProvider({ children, enabled }) {
                 return limitMessage;
             }
 
+            // The chat server answers 503 with this code when the solution's monthly cap is reached.
+            // Keyed on the code, not the status: a 503 can also mean the MCP server is down.
+            if (error?.message === 'ASK_UNAVAILABLE') {
+                // A late answer for a previous API key must not disable Ask for the current one.
+                // Read the store, not a ref set in an effect: a child can send with a new key before this provider's effects run.
+                if (apiKey === store.get(apiKeyState)) {
+                    setSessionStatus('unavailable');
+                }
+                const unavailableMessage = 'ASK_UNAVAILABLE_MESSAGE';
+                if (options.onComplete) {
+                    options.onComplete({ response: unavailableMessage, error });
+                }
+                return unavailableMessage;
+            }
+
             console.error('Error generating response:', error);
             if (error instanceof Error) {
                 console.error('Error message:', error.message);
@@ -315,7 +325,7 @@ export function GeminiProvider({ children, enabled }) {
         } finally {
             setIsLoading(false);
         }
-    }, [ensureSession, enabled, handleStreamingResponse, handleNonStreamingResponse]);
+    }, [ensureSession, enabled, handleStreamingResponse, handleNonStreamingResponse, store]);
 
     // Cleanup: end session on unmount
     useEffect(() => {
@@ -332,7 +342,8 @@ export function GeminiProvider({ children, enabled }) {
 
     // Provider value
     const geminiContextValue = {
-        enabled,
+        // Hides the Ask entry points once Ask is unavailable
+        enabled: enabled && sessionStatus !== 'unavailable',
         generateResponse: generateResponseWrapper,
         isLoading,
         defaultPrompt,

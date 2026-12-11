@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
-import { useGemini } from '../../providers/GeminiProvider';
+import { DEBUG, useGemini } from '../../providers/GeminiProvider';
 import { useAtomValue, useAtom } from 'jotai';
 import chatHistoryState from '../../atoms/chatHistoryState';
 import { useInitialChatMessage } from '../../hooks/useInitialChatMessage';
@@ -8,7 +8,6 @@ import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
 import PropTypes from 'prop-types';
 import './ChatWindow.scss';
 
-const DEBUG = import.meta.env.VITE_GEMINI_DEBUG === 'true';
 import primaryColorState from '../../atoms/primaryColorState';
 import apiKeyState from '../../atoms/apiKeyState';
 import userPositionState from '../../atoms/userPositionState';
@@ -77,6 +76,11 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
         resetSession();
         setChatHistory([]);
     }, [resetSession, setChatHistory]);
+
+    const handleDisclaimerDecline = () => {
+        clearInitialMessage();
+        onClose();
+    };
 
     const handleDisclaimerAccept = useCallback(() => {
         sessionStorage.setItem('chatUsageConsentAccepted', 'true');
@@ -210,7 +214,10 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                             if (messageIndex >= 0) {
                                 updatedHistory[messageIndex] = {
                                     ...updatedHistory[messageIndex],
-                                    text: payload.response === 'SESSION_LIMIT_MESSAGE' ? t('Session limit message') : (payload.response || t('An error occurred')),
+                                    text: {
+                                        SESSION_LIMIT_MESSAGE: t('Session limit message'),
+                                        ASK_UNAVAILABLE_MESSAGE: t('Ask unavailable message')
+                                    }[payload.response] ?? (payload.response || t('An error occurred')),
                                     error: true
                                 };
                             }
@@ -359,11 +366,11 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                 isLoading={isLoading}
                 onClose={onClose}
                 disabled={!usageConsentAccepted}
-                inputDisabled={sessionStatus === 'exhausted'}
+                inputDisabled={sessionStatus === 'exhausted' || sessionStatus === 'unavailable'}
                 primaryColor={primaryColor}
             />
             {!usageConsentAccepted ? (
-                <UsageConsentOverlay onAccept={handleDisclaimerAccept} onDecline={onClose} />
+                <UsageConsentOverlay onAccept={handleDisclaimerAccept} onDecline={handleDisclaimerDecline} />
             ) : (
                 <>
                     {shouldShowConsentPopup && (
@@ -372,7 +379,7 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                             onDecline={handleConsentDecline}
                         />
                     )}
-                    {sessionStatus !== 'active' && (
+                    {sessionStatus !== 'active' && sessionStatus !== 'unavailable' && (
                         <div className={`chat-window__token-warning chat-window__token-warning--${sessionStatus}`} role="alert" aria-live="polite">
                             <span>{{
                                 exhausted: t('Session limit reached'),

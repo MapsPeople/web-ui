@@ -137,6 +137,7 @@ const es = {
     'Session limit reached': 'Límite de sesión alcanzado',
     'Session limit message': 'Tu sesión ha alcanzado su límite de tokens. Inicia una nueva sesión para continuar.',
     'Start new session': 'Iniciar nueva sesión',
+    'Ask unavailable message': 'Preguntar con IA no está disponible en este momento.',
     // Location Consent
     'Location consent message': 'Para ofrecer indicaciones personalizadas y ayudarte a descubrir lo que hay cerca, Ask with AI necesita acceder a tu ubicación. El chat seguirá funcionando sin conocer tu ubicación, pero tendrás que especificar un punto de partida.',
     'Location consent accept': 'Permitir',
