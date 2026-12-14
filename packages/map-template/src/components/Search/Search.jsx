@@ -1,9 +1,10 @@
 import './Search.scss';
-import { useRef, useState, useEffect } from 'react';
+import { useCallback, useRef, useState, useEffect } from 'react';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import appConfigState from '../../atoms/appConfigState';
 import categoriesState from '../../atoms/categoriesState';
 import currentVenueNameState from '../../atoms/currentVenueNameState';
+import { MAX_MESSAGE_LENGTH } from '../../constants/chat';
 import { useInitialChatMessage } from '../../hooks/useInitialChatMessage';
 import { useGemini } from '../../providers/GeminiProvider';
 import { snapPoints } from '../../constants/snapPoints';
@@ -150,6 +151,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
     const [isInputFieldInFocus, setIsInputFieldInFocus] = useState(false);
 
     const [showAskWithAiButton, setShowAskWithAiButton] = useState(false);
+    const [showMessageTooLongError, setShowMessageTooLongError] = useState(false);
 
     const skipHighlightRef = useRef(false);
 
@@ -364,8 +366,12 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
             const currentValue = searchFieldRef.current.getValue();
             const characterCount = currentValue ? currentValue.length : 0;
             setShowAskWithAiButton(characterCount > 2);
+            if (!currentValue || currentValue.trim().length <= MAX_MESSAGE_LENGTH) {
+                setShowMessageTooLongError(false);
+            }
         } else {
             setShowAskWithAiButton(false);
+            setShowMessageTooLongError(false);
         }
     }
 
@@ -376,6 +382,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
         setSearchResults([]);
         setShowNotFoundMessage(false);
         setShowAskWithAiButton(false);
+        setShowMessageTooLongError(false);
 
         if (!skipHighlightRef.current) {
             mapsIndoorsInstance?.highlight?.([]);
@@ -768,6 +775,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
             setShowNotFoundMessage(false);
             setIsInputFieldInFocus(false);
             setShowAskWithAiButton(false);
+            setShowMessageTooLongError(false);
             //setSearchDisabled(true);
             // Clear search results to show fresh state
             setSearchResults([]);
@@ -778,6 +786,23 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
             }
         }
     }, [isOpen, setSearchResults]);
+
+    const submitSearchToChat = useCallback((rawValue) => {
+        if (!onOpenChat) return;
+        const searchValue = (rawValue || '').trim();
+        if (!searchValue) return;
+        if (searchValue.length > MAX_MESSAGE_LENGTH) {
+            setShowMessageTooLongError(true);
+            return;
+        }
+        setShowMessageTooLongError(false);
+        setInitialMessage(searchValue);
+        if (searchFieldRef.current) {
+            skipHighlightRef.current = true;
+            searchFieldRef.current.clear();
+        }
+        onOpenChat();
+    }, [onOpenChat, setInitialMessage]);
 
     /**
      * Handle Enter key press on search input field to open chat when "Ask with AI" button is visible.
@@ -790,15 +815,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
         const handleKeyDown = (event) => {
             if (event.key === 'Enter' && onOpenChat) {
                 event.preventDefault();
-                const searchValue = (event.target?.value || searchInput?.value || '').trim();
-                if (searchValue) {
-                    setInitialMessage(searchValue);
-                    if (searchFieldRef.current) {
-                        skipHighlightRef.current = true;
-                        searchFieldRef.current.clear();
-                    }
-                    onOpenChat();
-                }
+                submitSearchToChat(event.target?.value || searchInput?.value || '');
             }
         };
 
@@ -809,7 +826,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
                 searchInput.removeEventListener('keydown', handleKeyDown);
             }
         };
-    }, [isAiChatEnabled, searchInput, isInputFieldInFocus, showAskWithAiButton, onOpenChat, setInitialMessage]);
+    }, [isAiChatEnabled, searchInput, isInputFieldInFocus, showAskWithAiButton, onOpenChat, submitSearchToChat]);
 
 
     return (
@@ -847,21 +864,17 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
                     style={{ '--ask-ai-button-primary-color': primaryColor }}
                     onClick={(e) => {
                         e.stopPropagation();
-                        if (onOpenChat) {
-                            const searchValue = (searchInput?.value || searchFieldRef.current?.getValue() || '').trim();
-                            if (searchValue) {
-                                setInitialMessage(searchValue);
-                                if (searchFieldRef.current) {
-                                    skipHighlightRef.current = true;
-                                    searchFieldRef.current.clear();
-                                }
-                                onOpenChat();
-                            }
-                        }
+                        submitSearchToChat(searchInput?.value || searchFieldRef.current?.getValue() || '');
                     }} type="button" aria-label={t('Ask with AI')} title={t('Ask with AI')}>
                     <AskWithAiIcon />
                     {t('Ask with AI')}
                 </button>
+            )}
+
+            {showMessageTooLongError && (
+                <p className="search__error" role="alert">
+                    {t('Chat message too long', { limit: MAX_MESSAGE_LENGTH })}
+                </p>
             )}
 
             {/* Vertical list of Categories */}
