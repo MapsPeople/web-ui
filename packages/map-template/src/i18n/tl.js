@@ -123,6 +123,8 @@ const tl = {
     'AI is responding': 'Sumasagot ang AI',
     'Open chat': 'Buksan ang chat',
     'Close chat': 'Isara ang chat',
+    'Chat character count': '{{used}} sa {{limit}} character',
+    'Chat message too long': 'Paikliin ang mensahe sa {{limit}} character o mas kaunti at subukang muli.',
     'Chat message': 'Mensahe sa chat',
     'Send message': 'Ipadala ang mensahe',
     // Ask with AI - Usage Consent

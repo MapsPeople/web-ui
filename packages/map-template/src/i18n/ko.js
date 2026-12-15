@@ -123,6 +123,8 @@ const ko = {
     'AI is responding': 'AI가 응답하고 있습니다',
     'Open chat': '채팅 열기',
     'Close chat': '채팅 닫기',
+    'Chat character count': '{{limit}}자 중 {{used}}자',
+    'Chat message too long': '메시지를 {{limit}}자 이하로 줄인 후 다시 시도하세요.',
     'Chat message': '채팅 메시지',
     'Send message': '메시지 보내기',
     // Ask with AI - Usage Consent

@@ -123,6 +123,8 @@ const ht = {
     'AI is responding': 'AI ap reponn',
     'Open chat': 'Ouvri chat la',
     'Close chat': 'Fèmen chat la',
+    'Chat character count': '{{used}} karaktè sou {{limit}}',
+    'Chat message too long': 'Rakousi mesaj ou a pou li gen {{limit}} karaktè oswa mwens, epi eseye ankò.',
     'Chat message': 'Mesaj chat',
     'Send message': 'Voye mesaj',
     // Ask with AI - Usage Consent

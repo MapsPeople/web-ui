@@ -123,6 +123,8 @@ const en = {
     'AI is responding': 'AI is responding',
     'Open chat': 'Open chat',
     'Close chat': 'Close chat',
+    'Chat character count': '{{used}} of {{limit}} characters',
+    'Chat message too long': 'Shorten your message to {{limit}} characters or fewer and try again.',
     'Chat message': 'Chat message',
     'Send message': 'Send message',
     // Ask with AI - Usage Consent

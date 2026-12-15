@@ -123,6 +123,8 @@ const zhHant = {
       'AI is responding': 'AI 正在回覆',
       'Open chat': '開啟聊天',
       'Close chat': '關閉聊天',
+      'Chat character count': '已輸入 {{used}} 個字元，上限 {{limit}} 個',
+      'Chat message too long': '請將訊息縮短至 {{limit}} 個字元以內，然後再試一次。',
       'Chat message': '聊天訊息',
       'Send message': '傳送訊息',
       // Ask with AI - Usage Consent
