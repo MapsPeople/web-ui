@@ -15,6 +15,7 @@ import currentVenueNameState from '../../atoms/currentVenueNameState';
 import venueListState from '../../atoms/venueListState';
 import userLocationShareState from '../../atoms/userLocationShareState';
 import ChatMessages from './ChatMessages/ChatMessages';
+import { MAX_MESSAGE_LENGTH } from '../../constants/chat';
 import ChatInput from './ChatInput/ChatInput';
 import LocationConsentPopup from './LocationConsentPopup/LocationConsentPopup';
 import UsageConsentOverlay from './UsageConsentOverlay/UsageConsentOverlay';
@@ -123,6 +124,16 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
         if (!usageConsentAccepted) return;
 
         if (!trimmedMessage || isLoading) return;
+
+        if (messageText.length > MAX_MESSAGE_LENGTH) {
+            setChatHistory(prev => [...prev, {
+                id: crypto.randomUUID(),
+                type: 'server',
+                error: true,
+                text: t('Chat message too long', { limit: MAX_MESSAGE_LENGTH })
+            }]);
+            return;
+        }
 
         // If user position is available but consent hasn't been decided, wait for consent
         if (userPosition && locationShareConsent === null) {
@@ -268,7 +279,7 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
             ]);
             setCurrentThought('');
         }
-    }, [isLoading, generateResponse, apiKey, userPosition, currentVenueName, venueList, locationShareConsent, usageConsentAccepted, onSearchResults, fetchLocationsAndUpdateMessage]);
+    }, [isLoading, generateResponse, apiKey, userPosition, currentVenueName, venueList, locationShareConsent, usageConsentAccepted, onSearchResults, fetchLocationsAndUpdateMessage, setChatHistory, t]);
 
     // Send pending message after consent is decided
     useEffect(() => {
@@ -286,9 +297,8 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
             const initialMessage = getInitialMessage();
 
             if (initialMessage && initialMessage.trim()) {
-                const messageText = initialMessage.trim();
                 clearInitialMessage();
-                handleSendMessage(messageText);
+                handleSendMessage(initialMessage);
             }
         }
     }, [isVisible, isLoading, usageConsentAccepted, getInitialMessage, clearInitialMessage, handleSendMessage]);

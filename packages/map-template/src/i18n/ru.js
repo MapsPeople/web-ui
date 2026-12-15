@@ -123,6 +123,8 @@ const ru = {
     'AI is responding': 'ИИ отвечает',
     'Open chat': 'Открыть чат',
     'Close chat': 'Закрыть чат',
+    'Chat character count': '{{used}} из {{limit}} символов',
+    'Chat message too long': 'Сократите сообщение до {{limit}} символов и попробуйте ещё раз.',
     'Chat message': 'Сообщение чата',
     'Send message': 'Отправить сообщение',
     // Ask with AI - Usage Consent
