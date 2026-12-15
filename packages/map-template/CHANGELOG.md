@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.5] - 2026-12-17
+
+### Fixed
+
+- Chat routes, including routes opened from a chat distance result, now keep the exclusions sent by the chat server, so a step-free request excludes stairs, escalators and ladders instead of only avoiding them. This needs a chat server that sends the exclusions; with an older server, chat routes only avoid stairs, as before.
+- A chat route that can't be found now shows "No route found" instead of failing silently.
+
 ## [2.1.4] - 2026-12-16
 
 ### Fixed
