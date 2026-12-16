@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState, useRef } from 'react';
 
 const appViews = {
     SEARCH: undefined, // undefined as the initial "app state" is easier to work with
@@ -15,15 +15,19 @@ const appViews = {
  * an actual router that modifies the URL.
  */
 export const useAppHistory = () => {
+    // Only the current mount can resolve browser entries to visit data.
+    const entries = useRef(new Map());
 
+    const visitEntries = entries.current;
     const [currentAppView, setCurrentAppView] = useState(undefined);
     const [currentAppViewPayload, setCurrentAppViewPayload] = useState();
     const [initialAppView, setInitialAppView] = useState(null);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         function popstateHandler(event) {
-            setCurrentAppView(event.state?.value);
-            setCurrentAppViewPayload(event.state?.payload);
+            const entry = entries.current.get(event.state?.entryId);
+            setCurrentAppView(entry?.value);
+            setCurrentAppViewPayload(entry?.payload);
         }
 
         window.addEventListener('popstate', popstateHandler);
@@ -40,7 +44,10 @@ export const useAppHistory = () => {
      * @param {any} [payload] - optional payload (state).
      */
     const pushAppView = (value, payload) => {
-        window.history.pushState({ value, payload }, '');
+        if (visitEntries !== entries.current) return;
+        const entryId = crypto.getRandomValues(new Uint32Array(4)).join('-');
+        window.history.pushState({ entryId }, '');
+        visitEntries.set(entryId, { value, payload });
         setCurrentAppView(value);
         if (initialAppView === null) {
             setInitialAppView({ value, payload });
@@ -57,8 +64,22 @@ export const useAppHistory = () => {
     /**
      * Push the initial app view in order to appear to reset the app.
      */
-    const resetAppHistory = () => {
-        pushAppView(initialAppView.value, initialAppView.payload);
+    const resetAppHistory = (newVisit = false) => {
+        if (newVisit) {
+            entries.current.clear();
+            entries.current = new Map();
+            setCurrentAppViewPayload(undefined);
+            setInitialAppView({ value: appViews.SEARCH });
+            setCurrentAppView(appViews.SEARCH);
+            try {
+                window.history.replaceState(null, '');
+            } catch {
+                // A page being hidden can already be inactive. Its entry IDs are invalidated above.
+            }
+            return;
+        }
+        if (initialAppView?.value === appViews.CHAT) pushAppView(appViews.SEARCH);
+        else pushAppView(initialAppView?.value, initialAppView?.payload);
     };
 
     return [pushAppView, goBack, currentAppView, currentAppViewPayload, appViews, resetAppHistory];

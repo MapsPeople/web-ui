@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useState } from 'react';
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import { defineCustomElements } from '@mapsindoors/components/dist/components/index.js';
@@ -28,6 +28,7 @@ import locationIdState from '../../atoms/locationIdState';
 import mapboxAccessTokenState from '../../atoms/mapboxAccessTokenState';
 import filteredLocationsState from '../../atoms/filteredLocationsState';
 import filteredLocationsByExternalIDState from '../../atoms/filteredLocationsByExternalIDState';
+import mapResetState from '../../atoms/mapResetState';
 import kioskOriginLocationIdState from '../../atoms/kioskOriginLocationIdState.js';
 import startZoomLevelState from '../../atoms/startZoomLevelState';
 import floorState from '../../atoms/floorState';
@@ -149,7 +150,7 @@ MapTemplate.propTypes = {
  * @param {string} [props.language] - The language to show textual content in. Accepts full BCP-47 IETF language tags; the value is forwarded as-is to `window.mapsindoors.MapsIndoors.setLanguage`. Supported values: "en" (English), "da" (Danish), "de" (German), "fr" (French), "it" (Italian), "es" (Spanish), "nl" (Dutch), "zh-Hans" (Chinese Simplified), "zh-Hant" (Chinese Traditional). Legacy tags `zh`, `zh-CN`, `zh-TW` are accepted and normalized by the SDK to `zh-Hans` / `zh-Hant`. If the prop is not set, the language of the browser will be used (falling back to English when unsupported).
  * @param {boolean} [props.supportsUrlParameters] - Set to true if you want to support URL Parameters to configure the Map Template.
  * @param {boolean} [props.useKeyboard] - If running the Map Template as a kiosk, set this prop to true and it will prompt a keyboard.
- * @param {number} [props.timeout] - If you want the Map Template to reset map position and UI elements to the initial state after some time of inactivity, use this to specify the number of seconds of inactivity before resetting.
+ * @param {number} [props.timeout] - Optional inactivity timeout in seconds. Resets the map and UI in either layout and ends the visit on shared displays.
  * @param {number} [props.miTransitionLevel] - The zoom level on which to transition from Mapbox to MapsIndoors data. Default value is 17. This feature is only available for Mapbox.
  * @param {boolean} [props.searchAllVenues] - If you want to perform search across all venues in the solution.
  * @param {boolean} [props.hideNonMatches] - Determine whether the locations on the map should be filtered (only show the matched locations and hide the rest) or highlighted (show all locations and highlight the matched ones with a red dot by default). If set to true, the locations will be filtered.
@@ -185,10 +186,14 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     const setKioskLocation = useSetAtom(kioskLocationState);
     const setKioskOriginLocationId = useSetAtom(kioskOriginLocationIdState);
     const setTimeoutValue = useSetAtom(timeoutState);
-    const isInactive = useInactive(); // Hook to detect if user is inactive. Used in combination with timeout prop to reset the Map Template to initial values after a specified time.
+    const resetChat = useRef();
+    const mapReset = useAtomValue(mapResetState);
+    const resetMapRef = useRef();
+    const resetMap = useCallback(() => resetMapRef.current?.(), []);
+    useInactive(resetMap);
     const [kioskFullReloadEnabled, setKioskFullReloadEnabled] = useState(false); // Resolved from enableKioskFullReload prop or appConfig.appSettings.enableKioskFullReload
     const [kioskFullReloadTime, setKioskFullReloadTime] = useState(undefined); // Resolved from kioskReloadTime prop or appConfig.appSettings.kioskReloadTime (seconds, default 600)
-    useKioskReload(kioskFullReloadEnabled, kioskFullReloadTime); // Triggers window.location.reload() after inactivity in kiosk mode
+    useKioskReload(Boolean(kioskOriginLocationId) && kioskFullReloadEnabled, kioskFullReloadTime, resetMap); // Triggers window.location.reload() after inactivity in kiosk mode
     const setSupportsUrlParameters = useSetAtom(supportsUrlParametersState);
     const setUseKeyboard = useSetAtom(useKeyboardState);
     const setMiTransitionLevel = useSetAtom(miTransitionLevelState);
@@ -209,7 +214,7 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     const mapClickActionRef = useRef();
     const setWayfindingLocation = useSetAtom(wayfindingLocationState);
     const [wayfindingOriginHighlightLocation, setWayfindingOriginHighlightLocation] = useAtom(wayfindingOriginHighlightLocationState);
-    const [qrCodeLink, setQrCodeLink] = useAtom(qrCodeLinkState);
+    const qrCodeLink = useAtomValue(qrCodeLinkState);
 
     const [showVenueSelector, setShowVenueSelector] = useState(true);
     const [showPositionControl, setShowPositionControl] = useState(true);
@@ -226,7 +231,7 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     const [filteredLocations, setFilteredLocations] = useAtom(filteredLocationsState);
 
     // Holds a copy of the initially filtered locations.
-    const [initialFilteredLocations, setInitialFilteredLocations] = useState();
+    const initialFilteredLocations = useRef();
 
     const [appConfig, setAppConfig] = useAtom(appConfigState);
     const setSolution = useSetAtom(solutionState);
@@ -317,20 +322,26 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
         }
     }, [language, appConfig, currentLanguage, setCurrentLanguage]);
 
-    useLayoutEffect(() => {
-        if (isInactive) {
-            setQrCodeLink(null);
-        }
-    }, [isInactive, setQrCodeLink]);
+    // Stop pending map work when the host changes mode and replaces the store.
+    useLayoutEffect(() => () => {
+        resetMapRef.current = null;
+        store.set(mapResetState, value => value + 1);
+    }, [store]);
 
-    /*
-     * If the app is inactive, run code to reset UI and state.
-     */
-    useEffect(() => {
-        if (isInactive) {
-            resetStateAndUI();
-        }
-    }, [isInactive]);
+    // Reset in the event handler, even if input arrives in the same render batch.
+    useLayoutEffect(() => {
+        resetMapRef.current = () => {
+            store.set(mapResetState, value => value + 1);
+            initialFilteredLocations.current = undefined;
+            resetAppHistory(Boolean(kioskOriginLocationId));
+            if (kioskOriginLocationId) resetChat.current?.();
+            setFilteredLocations([]);
+            resetState();
+            setWayfindingLocation(null);
+            setSelectedCategory(null);
+            setResetCount(count => count + 1);
+        };
+    });
 
     /**
      * Wait for the MapsIndoors JS SDK to be initialized, then set the mapsindoorsSDKAvailable state to true.
@@ -342,10 +353,6 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
             syncAnalyticsViewVariant(kioskOriginLocationId, isDesktop);
             setMapsindoorsSDKAvailable(true);
         });
-
-        return () => {
-            setInitialFilteredLocations();
-        }
     }, []);
 
     /*
@@ -368,6 +375,7 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
 
             if (venueList.length > 0) {
                 window.mapsindoors.services.VenuesService.getVenueList().then(venueListResult => {
+                    if (store.get(mapResetState) !== mapReset) return;
                     const augmented = venueListResult.map(venue => ({
                         ...venue,
                         image: appConfig.venueImages?.[venue.name.toLowerCase()]
@@ -379,7 +387,11 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
             }
 
             if (currentLocation) {
-                window.mapsindoors.services.LocationsService.getLocation(currentLocation.id).then(location => setCurrentLocation(location));
+                window.mapsindoors.services.LocationsService.getLocation(currentLocation.id).then(location => {
+                    if (store.get(mapResetState) === mapReset && store.get(currentLocationState)?.id === currentLocation.id) {
+                        setCurrentLocation(location);
+                    }
+                });
             }
 
             // Ensure MapsIndoors uses the user's selected language if supported,
@@ -539,6 +551,7 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
      * which is caused by a MapsIndoors JS SDK event, which comes with the risk of reading stale state.
      */
     useEffect(() => {
+        if (store.get(mapResetState) !== mapReset) return;
         switch (currentAppView) {
             case appStates.SEARCH:
             case appStates.EXTERNALIDS:
@@ -563,11 +576,11 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
         // Reset all the filters when in directions mode.
         // Store the filtered locations in another state, to be able to access them again.
         if (currentAppView === appStates.DIRECTIONS) {
-            setInitialFilteredLocations(filteredLocations)
+            initialFilteredLocations.current = filteredLocations;
             setFilteredLocations([]);
-        } else {
-            // Apply the previously filtered locations to the map when navigating outside the directions.
-            setFilteredLocations(initialFilteredLocations);
+        } else if (initialFilteredLocations.current !== undefined) {
+            setFilteredLocations(initialFilteredLocations.current);
+            initialFilteredLocations.current = undefined;
         }
     }, [currentAppView]);
 
@@ -942,16 +955,6 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     }
 
     /**
-     * Function that handles the reset of the state and UI.
-     */
-    function resetStateAndUI() {
-        resetState();
-        resetAppHistory();
-        setResetCount(curr => curr + 1); // will force a re-render of bottom sheet and sidebar.
-        setSelectedCategory(null); // unselect category when route is finished
-    }
-
-    /**
      * Function that handles the finishing of route.
      */
     function onRouteFinish() {
@@ -988,7 +991,7 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     }, [language, appConfig, currentLanguage, setCurrentLanguage, userSelectedLanguage]);
 
     return (
-        <GeminiProvider enabled={appConfig?.appSettings?.enableChat === 'true'}>
+        <GeminiProvider kiosk={Boolean(kioskOriginLocationId)} resetRef={resetChat} onVisitEnd={resetMap} enabled={appConfig?.appSettings?.enableChat === 'true'}>
             <div className={`mapsindoors-map
             ${currentAppView === appStates.DIRECTIONS ? 'mapsindoors-map--hide-elements' : 'mapsindoors-map--show-elements'}
             ${(venueList.length > 1 && showVenueSelector) ? '' : 'mapsindoors-map--hide-venue-selector'}
