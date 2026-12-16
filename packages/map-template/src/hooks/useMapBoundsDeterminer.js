@@ -18,7 +18,7 @@ import wayfindingOriginHighlightLocationState from '../atoms/wayfindingOriginHig
 // Hooks
 import getMobilePaddingBottom from '../helpers/GetMobilePaddingBottom';
 import getDesktopPaddingLeft from '../helpers/GetDesktopPaddingLeft';
-import { useInactive } from './useInactive';
+import mapResetState from '../atoms/mapResetState';
 import { useIsDesktop } from './useIsDesktop';
 
 // Selectors
@@ -42,7 +42,7 @@ const useMapBoundsDeterminer = () => {
     const [mapPositionKnown, setMapPositionKnown] = useState(false);
 
     const isDesktop = useIsDesktop();
-    const isInactive = useInactive();
+    const mapReset = useAtomValue(mapResetState);
 
     const bearing = useAtomValue(bearingState);
     const kioskOriginLocationId = useAtomValue(kioskOriginLocationIdState);
@@ -85,21 +85,12 @@ const useMapBoundsDeterminer = () => {
         };
     }, []);
 
-    /**
-     * If the app is inactive, run code to reset to initial map position.
-     */
-    useEffect(() => {
-        if (isInactive) {
-            determineMapBounds();
-        }
-    }, [isInactive]);
-
     /*
      * When relevant state changes, run code to go to a location in the world.
      */
     useEffect(() => {
         determineMapBounds();
-    }, [mapsIndoorsInstance, currentVenueName, venuesInSolution, locationId, kioskOriginLocationId, pitch, bearing, startZoomLevel, center, wayfindingOriginHighlightLocation]);
+    }, [mapReset, mapsIndoorsInstance, currentVenueName, venuesInSolution, locationId, kioskOriginLocationId, pitch, bearing, startZoomLevel, center, wayfindingOriginHighlightLocation]);
 
     /**
      * Based on the combination of the states for venueName, locationId & kioskOriginLocationId,

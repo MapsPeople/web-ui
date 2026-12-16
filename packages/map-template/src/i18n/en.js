@@ -138,6 +138,8 @@ const en = {
     'Session limit almost reached': 'Session limit almost reached',
     'Session limit reached': 'Session limit reached',
     'Session limit message': 'Your session has reached its token limit. Please start a new session to continue.',
+    'Session expired': 'The previous conversation expired. Earlier messages aren’t sent to the new conversation.',
+    'Session restart failed': 'We couldn’t answer in a new conversation. Please send your question again.',
     'Start new session': 'Start new session',
     'Ask unavailable message': 'Ask isn\'t available right now.',
     // Location Consent

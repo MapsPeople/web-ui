@@ -138,6 +138,8 @@ const tl = {
     'Session limit almost reached': 'Halos maabot na ang limitasyon ng session',
     'Session limit reached': 'Naabot na ang limitasyon ng session',
     'Session limit message': 'Naabot na ng iyong session ang token limit nito. Magsimula ng bagong session para magpatuloy.',
+    'Session expired': 'Nag-expire ang nakaraang pag-uusap. Hindi ipapadala ang mga dating mensahe sa bagong pag-uusap.',
+    'Session restart failed': 'Hindi kami nakasagot sa bagong pag-uusap. Pakipadala muli ang tanong mo.',
     'Start new session': 'Magsimula ng bagong session',
     'Ask unavailable message': 'Hindi available ang Magtanong gamit ang AI sa ngayon.',
     // Location Consent

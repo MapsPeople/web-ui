@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Provider } from 'jotai';
 import MapTemplate from '../MapTemplate/MapTemplate.jsx';
 import getBooleanValue from '../../helpers/GetBooleanValue.js';
@@ -68,7 +68,7 @@ MapsIndoorsMap.propTypes = {
  * @param {string} [props.gmMapId] - The Google Maps Map ID associated with a specific map style or feature.
  * @param {boolean} [props.useMapProviderModule] - Set to true if the Map Template should take MapsIndoors solution modules into consideration when determining what map type to use.
  * @param {string} [props.kioskOriginLocationId] - If running the Map Template as a kiosk (upcoming feature), provide the Location ID that represents the location of the kiosk.
- * @param {number} [props.timeout] - If you want the Map Template to reset map position and UI elements to the initial state after some time of inactivity, use this to specify the number of seconds of inactivity before resetting.
+ * @param {number} [props.timeout] - Optional inactivity timeout in seconds. Resets the map and UI in either layout and ends the visit on shared displays.
  * @param {string} [props.language] - The language to show textual content in. Supported values are "en" for English, "da" for Danish, "de" for German, "fr" for French, "it" for Italian, "es" for Spanish, "nl" for Dutch and "zh" for Chinese. If the prop is not set, the language of the browser will be used (if it is one of the supported languages - otherwise it will default to English).
  * @param {boolean} [props.useKeyboard] - If running the Map Template as a kiosk, set this prop to true and it will prompt a keyboard.
  * @param {number} [props.miTransitionLevel] - The zoom level on which to transition from Mapbox to MapsIndoors data. Default value is 17. This feature is only available for Mapbox.
@@ -95,7 +95,7 @@ function MapsIndoorsMap(props) {
      * Will use query parameters to pass to the child component is the supportsUrlParameters prop is set to true.
      * Applies default values for some props if needed.
      */
-    useEffect(() => {
+    useLayoutEffect(() => {
         const queryString = window.location.search;
         const queryStringParams = new URLSearchParams(queryString);
 
@@ -201,7 +201,7 @@ function MapsIndoorsMap(props) {
     }, [props]);
 
     return (
-        <Provider>
+        <Provider key={Boolean(mapTemplateProps?.kioskOriginLocationId)}>
             {mapTemplateProps && <MapTemplate {...mapTemplateProps}></MapTemplate>}
         </Provider>
     )

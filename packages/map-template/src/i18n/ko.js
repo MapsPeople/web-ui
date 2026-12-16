@@ -138,6 +138,8 @@ const ko = {
     'Session limit almost reached': '세션 한도에 거의 도달했습니다',
     'Session limit reached': '세션 한도에 도달했습니다',
     'Session limit message': '세션이 토큰 한도에 도달했습니다. 계속하려면 새 세션을 시작해 주세요.',
+    'Session expired': '이전 대화가 만료되었습니다. 이전 메시지는 새 대화로 전송되지 않습니다.',
+    'Session restart failed': '새 대화에서 답변하지 못했습니다. 질문을 다시 보내 주세요.',
     'Start new session': '새 세션 시작',
     'Ask unavailable message': '지금은 AI에게 질문을 사용할 수 없습니다.',
     // Location Consent

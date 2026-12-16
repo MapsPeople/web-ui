@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useAtomValue } from 'jotai';
 import mapsIndoorsInstanceState from '../../../atoms/mapsIndoorsInstanceState';
 import { useTranslation } from 'react-i18next';
@@ -31,27 +31,38 @@ ListItemLocation.propTypes = {
 function ListItemLocation({ location, locationClicked, icon, isHovered, disableHover, onRouteClick }) {
     const { t } = useTranslation();
     const elementRef = useRef();
+    const hovered = useRef(false);
 
     const mapsIndoorsInstance = useAtomValue(mapsIndoorsInstanceState);
 
     const showExternalIDs = useAtomValue(showExternalIDsState);
 
+    useLayoutEffect(() => {
+        if (disableHover || location.properties.locationSettings?.selectable === false) return;
+        const element = elementRef.current;
+        const hover = () => {
+            hovered.current = true;
+            mapsIndoorsInstance.hoverLocation(location);
+        };
+        const unhover = () => {
+            if (!hovered.current) return;
+            hovered.current = false;
+            mapsIndoorsInstance.unhoverLocation(location);
+        };
+        element.addEventListener('mouseover', hover);
+        element.addEventListener('mouseout', unhover);
+        return () => {
+            element.removeEventListener('mouseover', hover);
+            element.removeEventListener('mouseout', unhover);
+            unhover();
+        };
+    }, [disableHover, location, mapsIndoorsInstance]);
+
     useEffect(() => {
         const clickHandler = customEvent => {
+            hovered.current = false;
             mapsIndoorsInstance.unhoverLocation();
             locationClicked(customEvent.detail);
-        };
-        const hoverHandler = () => {
-            if (disableHover) return;
-            if (location.properties.locationSettings?.selectable !== false) {
-                mapsIndoorsInstance.hoverLocation(location);
-            }
-        };
-        const unhoverHandler = () => {
-            if (disableHover) return;
-            if (location.properties.locationSettings?.selectable !== false) {
-                mapsIndoorsInstance.unhoverLocation(location);
-            }
         };
 
         // Add a "non-selectable" class to the non-selectable locations.
@@ -66,12 +77,6 @@ function ListItemLocation({ location, locationClicked, icon, isHovered, disableH
         current.icon = icon ? icon : mapsIndoorsInstance.getDisplayRule(location).icon;
 
         current.addEventListener('locationClicked', clickHandler);
-        
-        // Only add hover listeners if hover is not disabled
-        if (!disableHover) {
-            current.addEventListener('mouseover', hoverHandler);
-            current.addEventListener('mouseout', unhoverHandler);
-        }
 
         if (isHovered) {
             elementRef.current.classList.add('hovered')
@@ -81,15 +86,8 @@ function ListItemLocation({ location, locationClicked, icon, isHovered, disableH
 
         return () => {
             current.removeEventListener('locationClicked', clickHandler);
-            
-            // Only remove hover listeners if they were added
-            if (!disableHover) {
-                current.removeEventListener('mouseover', hoverHandler);
-                current.removeEventListener('mouseout', unhoverHandler);
-            }
-        }
-    }, [location, locationClicked, isHovered, disableHover]);
-
+        };
+    }, [location, locationClicked, isHovered, mapsIndoorsInstance, icon]);
 
     const handleRouteClick = (event) => {
         event.stopPropagation();

@@ -1,6 +1,6 @@
 import './Search.scss';
 import { useCallback, useRef, useState, useEffect } from 'react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import appConfigState from '../../atoms/appConfigState';
 import categoriesState from '../../atoms/categoriesState';
 import currentVenueNameState from '../../atoms/currentVenueNameState';
@@ -17,6 +17,7 @@ import isLocationClickedState from '../../atoms/isLocationClickedState';
 import getDesktopPaddingLeft from '../../helpers/GetDesktopPaddingLeft';
 import languageState from '../../atoms/languageState';
 import { useTranslation } from 'react-i18next';
+import mapResetState from '../../atoms/mapResetState';
 import kioskLocationState from '../../atoms/kioskLocationState';
 import getDesktopPaddingBottom from '../../helpers/GetDesktopPaddingBottom';
 import { createPortal } from 'react-dom';
@@ -84,6 +85,9 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
 
     const { t } = useTranslation();
 
+    const store = useStore();
+    const visit = useAtomValue(mapResetState);
+    const isCurrentVisit = useCallback(() => store.get(mapResetState) === visit, [store, visit]);
     const searchRef = useRef();
     const scrollButtonsRef = useRef();
     const searchResultsRef = useRef();
@@ -182,7 +186,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
             // If there's a search term and it's not just whitespace, re-trigger the search without category filter
             const searchValue = searchFieldRef.current?.getValue()?.trim();
             if (searchValue) {
-                searchFieldRef.current.triggerSearch();
+                if (isCurrentVisit()) searchFieldRef.current?.triggerSearch();
             } else {
                 // If it's empty or just whitespace, clear the search field
                 if (searchFieldRef.current) {
@@ -263,6 +267,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
      * @param {boolean} fitMapBounds - If the map bounds should be adjusted to fit the locations.
      */
     function onResults(locations, fitMapBounds = false) {
+        if (!searchRef.current || !isCurrentVisit()) return;
         const sortAlphabetically = fitMapBounds;
         const displayResults = getResultsBatch(locations, RESULTS_BATCH_SIZE, sortAlphabetically);
         setRevealedResults({ locations, count: RESULTS_BATCH_SIZE, sortAlphabetically, fitMapBounds });
@@ -350,6 +355,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
 
         if (featureCollection.features.length > 0) {
             Promise.all([getBottomPadding(), getLeftPadding()]).then(([bottomPadding, leftPadding]) => {
+                if (!searchRef.current || !isCurrentVisit()) return;
                 mapsIndoorsInstance.goTo(featureCollection, {
                     maxZoom: 22,
                     padding: { bottom: bottomPadding, left: leftPadding, top: 0, right: 0 }
@@ -444,6 +450,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
      * @param {object} location
      */
     async function onLocationClicked(location) {
+        if (!isCurrentVisit()) return;
         // Set the current venue to be the selected location venue.
         const matchedVenue = findVenueForLocation(venueList, location);
 
@@ -457,11 +464,13 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
             }
             window.mapsindoors.MapsIndoors.addVenuesToSync(matchedVenue.id);
             const fullVenue = await window.mapsindoors.services.VenuesService.getVenue(matchedVenue.id);
+            if (!isCurrentVisit()) return;
             // Pre-populate venuesInSolution so useCurrentVenue finds it immediately and skips a redundant fetch.
             if (fullVenue) {
                 setVenuesInSolution(existingVenues => existingVenues.some(existingVenue => existingVenue.id === fullVenue.id) ? existingVenues : [...existingVenues, fullVenue]);
                 // Wait for location data to be ready, then for the map to settle before navigating.
                 mapsIndoorsInstance.once('locations_changed', () => {
+                    if (!isCurrentVisit()) return;
                     switch (mapType) {
                         case mapTypes.Mapbox:
                             // idle only fires on moveend — navigate immediately if already stationary.
@@ -488,6 +497,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
     }
 
     function navigateToLocation(location) {
+        if (!isCurrentVisit()) return;
         const currentFloor = mapsIndoorsInstance.getFloor();
         const locationFloor = location.properties.floor;
 
@@ -496,7 +506,10 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
             // Register listener before setFloor — floor_changed fires
             // synchronously inside setFloor(), so it would be missed otherwise.
             mapsIndoorsInstance.once('floor_changed', () => {
-                mapsIndoorsInstance.getMapView().once('idle', () => setCurrentLocation(location));
+                if (!isCurrentVisit()) return;
+                mapsIndoorsInstance.getMapView().once('idle', () => {
+                    if (isCurrentVisit()) setCurrentLocation(location);
+                });
             });
             isNavigatingToLocationRef.current = true;
             try {
@@ -509,6 +522,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
         }
 
         Promise.all([getBottomPadding(), getLeftPadding()]).then(([bottomPadding, leftPadding]) => {
+            if (!isCurrentVisit()) return;
             mapsIndoorsInstance.goTo(location, {
                 maxZoom: 22,
                 padding: { bottom: bottomPadding, left: leftPadding, top: 0, right: 0 }
@@ -659,7 +673,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
     useEffect(() => {
         if (selectedCategory) {
             window.mapsindoors.services.LocationsService.once('update_completed', () => {
-                searchFieldRef.current.triggerSearch();
+                if (isCurrentVisit()) searchFieldRef.current?.triggerSearch();
             });
         }
     }, [currentLanguage]);
@@ -788,7 +802,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
     }, [isOpen, setSearchResults]);
 
     const submitSearchToChat = useCallback((rawValue) => {
-        if (!onOpenChat) return;
+        if (!searchRef.current || !isCurrentVisit() || !onOpenChat) return;
         const searchValue = (rawValue || '').trim();
         if (!searchValue) return;
         if (searchValue.length > MAX_MESSAGE_LENGTH) {
@@ -802,7 +816,7 @@ function Search({ onSetSize, isOpen, isSheetExpanded, onOpenChat }) {
             searchFieldRef.current.clear();
         }
         onOpenChat();
-    }, [onOpenChat, setInitialMessage]);
+    }, [isCurrentVisit, onOpenChat, setInitialMessage]);
 
     /**
      * Handle Enter key press on search input field to open chat when "Ask with AI" button is visible.

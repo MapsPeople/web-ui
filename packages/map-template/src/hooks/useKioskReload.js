@@ -6,7 +6,7 @@ import isMapReadyState from '../atoms/isMapReadyState';
 const DEFAULT_RELOAD_TIME = 600;
 const MIN_RELOAD_TIME = 300;
 
-export function useKioskReload(enabled, timerSeconds) {
+export function useKioskReload(enabled, timerSeconds, beforeReload) {
     const isKiosk = useIsKioskContext();
     const isMapReady = useAtomValue(isMapReadyState);
 
@@ -19,12 +19,17 @@ export function useKioskReload(enabled, timerSeconds) {
         const timeout = Math.max(MIN_RELOAD_TIME, validSeconds);
         let timer;
 
-        const handleUserEvent = () => {
-            window.clearTimeout(timer);
-            timer = window.setTimeout(() => window.location.reload(), timeout * 1000);
+        const reload = () => {
+            beforeReload?.();
+            window.location.reload();
         };
 
-        timer = window.setTimeout(() => window.location.reload(), timeout * 1000);
+        const handleUserEvent = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(reload, timeout * 1000);
+        };
+
+        timer = window.setTimeout(reload, timeout * 1000);
 
         window.addEventListener('mousemove', handleUserEvent);
         window.addEventListener('mousedown', handleUserEvent);
@@ -42,5 +47,5 @@ export function useKioskReload(enabled, timerSeconds) {
             window.removeEventListener('wheel', handleUserEvent);
             window.clearTimeout(timer);
         };
-    }, [enabled, isKiosk, isMapReady, timerSeconds]);
+    }, [enabled, isKiosk, isMapReady, timerSeconds, beforeReload]);
 }

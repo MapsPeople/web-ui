@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useAtomValue } from 'jotai';
 import PropTypes from 'prop-types';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import './ChatListItemLocation.scss';
 
 ChatListItemLocation.propTypes = {
     location: PropTypes.object.isRequired,
+    disabled: PropTypes.bool,
     locationClicked: PropTypes.func,
     durationSeconds: PropTypes.number,
     onRouteClick: PropTypes.func
@@ -41,13 +42,14 @@ function formatWalkingDuration(seconds, t) {
  * @param {number}   [props.durationSeconds] - Estimated walking time in seconds; omit to hide duration.
  * @param {Function} [props.onRouteClick]    - Called when the directions button is clicked; omit to hide button.
  */
-function ChatListItemLocation({ location, locationClicked, durationSeconds, onRouteClick }) {
+function ChatListItemLocation({ location, locationClicked, durationSeconds, onRouteClick, disabled }) {
     const { t } = useTranslation();
     const mapsIndoorsInstance = useAtomValue(mapsIndoorsInstanceState);
     const showExternalIDs = useAtomValue(showExternalIDsState);
     const locationInfoRef = useRef(null);
 
-    const selectable = location?.properties?.locationSettings?.selectable !== false;
+    const hovered = useRef(false);
+    const selectable = !disabled && location?.properties?.locationSettings?.selectable !== false;
     const iconSrc = useMemo(() => {
         const displayRule = mapsIndoorsInstance?.getDisplayRule?.(location);
         return displayRule?.icon?.src || displayRule?.icon || null;
@@ -60,23 +62,28 @@ function ChatListItemLocation({ location, locationClicked, durationSeconds, onRo
         }
     }, [location]);
 
+    const clearHover = useCallback(() => {
+        if (!hovered.current) return;
+        hovered.current = false;
+        mapsIndoorsInstance?.unhoverLocation?.(location);
+    }, [mapsIndoorsInstance, location]);
+
+    useLayoutEffect(() => {
+        if (selectable) return clearHover;
+    }, [selectable, clearHover]);
+
     /** Selects the location and clears any hover state. No-op for non-selectable locations. */
     const handleCardClick = () => {
         if (!selectable) return;
-        mapsIndoorsInstance?.unhoverLocation?.();
+        clearHover();
         locationClicked?.();
     };
 
     /** Applies a hover highlight on the map marker when the cursor enters the card. */
     const handleMouseEnter = () => {
         if (!selectable) return;
+        hovered.current = true;
         mapsIndoorsInstance?.hoverLocation?.(location);
-    };
-
-    /** Removes the hover highlight from the map marker when the cursor leaves the card. */
-    const handleMouseLeave = () => {
-        if (!selectable) return;
-        mapsIndoorsInstance?.unhoverLocation?.(location);
     };
 
     /**
@@ -87,7 +94,7 @@ function ChatListItemLocation({ location, locationClicked, durationSeconds, onRo
      */
     const handleRouteClick = (event) => {
         event.stopPropagation();
-        mapsIndoorsInstance?.unhoverLocation?.();
+        clearHover();
         onRouteClick?.();
     };
 
@@ -95,11 +102,12 @@ function ChatListItemLocation({ location, locationClicked, durationSeconds, onRo
         <div
             className={`chat-list-item-location${selectable ? '' : ' chat-list-item-location--non-selectable'}`}
             onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
+            onMouseLeave={clearHover}
         >
             <button
                 type="button"
                 className="chat-list-item-location__card-button"
+                disabled={disabled}
                 onClick={handleCardClick}
                 tabIndex={selectable ? 0 : -1}
             >
@@ -127,6 +135,7 @@ function ChatListItemLocation({ location, locationClicked, durationSeconds, onRo
                 <button
                     type="button"
                     className="chat-list-item-location__route-button"
+                    disabled={disabled}
                     onClick={handleRouteClick}
                     aria-label={t('Get directions')}
                     title={t('Get directions')}

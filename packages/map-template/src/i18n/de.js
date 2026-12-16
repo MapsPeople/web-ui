@@ -138,6 +138,8 @@ const de = {
     'Session limit almost reached': 'Sitzungslimit fast erreicht',
     'Session limit reached': 'Sitzungslimit erreicht',
     'Session limit message': 'Das Token-Limit Ihrer Sitzung wurde erreicht. Bitte starten Sie eine neue Sitzung, um fortzufahren.',
+    'Session expired': 'Das vorherige Gespräch ist abgelaufen. Frühere Nachrichten werden nicht in das neue Gespräch übernommen.',
+    'Session restart failed': 'Wir konnten in einem neuen Gespräch keine Antwort geben. Bitte sende deine Frage erneut.',
     'Start new session': 'Neue Sitzung starten',
     'Ask unavailable message': 'Mit KI fragen ist gerade nicht verfügbar.',
     // Location Consent

@@ -138,6 +138,8 @@ const ceb = {
     'Session limit almost reached': 'Hapit na maabot ang limitasyon sa session',
     'Session limit reached': 'Naabot na ang limitasyon sa session',
     'Session limit message': 'Naabot na sa imong session ang token limit niini. Palihog pagsugod og bag-ong session aron makapadayon.',
+    'Session expired': 'Natapos na ang miaging panag-istorya. Dili ipadala ang mga daang mensahe sa bag-ong panag-istorya.',
+    'Session restart failed': 'Wala mi makatubag sa bag-ong panag-istorya. Palihog ipadala pag-usab ang imong pangutana.',
     'Start new session': 'Pagsugod og bag-ong session',
     'Ask unavailable message': 'Dili magamit ang Pangutana gamit ang AI karon.',
     // Location Consent

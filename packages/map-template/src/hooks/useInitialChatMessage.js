@@ -1,26 +1,13 @@
-import { useRef } from 'react';
+import { useMemo } from 'react';
+import { atom, useStore } from 'jotai';
 
-// Module-level state to store the initial chat message
-let initialChatMessage = '';
+export const initialChatMessageState = atom('');
 
-/**
- * Hook to manage the initial chat message from search.
- * Uses module-level state to avoid Jotai overhead for transient data.
- * 
- * @returns {object} Object with getInitialMessage, setInitialMessage, and clearInitialMessage functions
- */
 export const useInitialChatMessage = () => {
-    // Use ref to ensure we get the latest value even if hook is recreated
-    const stateRef = useRef({
-        getInitialMessage: () => initialChatMessage,
-        setInitialMessage: (message) => {
-            initialChatMessage = message || '';
-        },
-        clearInitialMessage: () => {
-            initialChatMessage = '';
-        }
-    });
-
-    return stateRef.current;
+    const store = useStore();
+    return useMemo(() => ({
+        getInitialMessage: () => store.get(initialChatMessageState),
+        setInitialMessage: message => store.set(initialChatMessageState, message || ''),
+        clearInitialMessage: () => store.set(initialChatMessageState, '')
+    }), [store]);
 };
-

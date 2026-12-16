@@ -138,6 +138,8 @@ const ptPT = {
     'Session limit almost reached': 'Limite da sessão quase atingido',
     'Session limit reached': 'Limite da sessão atingido',
     'Session limit message': 'A sua sessão atingiu o limite de tokens. Inicie uma nova sessão para continuar.',
+    'Session expired': 'A conversa anterior expirou. As mensagens anteriores não são enviadas para a nova conversa.',
+    'Session restart failed': 'Não foi possível responder numa nova conversa. Volte a enviar a pergunta.',
     'Start new session': 'Iniciar nova sessão',
     'Ask unavailable message': 'Perguntar com IA não está disponível de momento.',
     // Location Consent

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { Provider } from 'jotai';
-import { useInitialChatMessage } from '../../hooks/useInitialChatMessage';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { createStore, Provider } from 'jotai';
+import { initialChatMessageState } from '../../hooks/useInitialChatMessage';
 import { useGemini } from '../../providers/GeminiProvider';
 import ChatWindow from './ChatWindow';
 
@@ -13,7 +13,8 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: key => key }) })
 
 const question = 'Where is the exit?';
 const generateResponse = jest.fn();
-const openChat = onClose => render(<Provider><ChatWindow isVisible onClose={onClose} /></Provider>);
+let store;
+const openChat = onClose => render(<Provider store={store}><ChatWindow isVisible onClose={onClose} /></Provider>);
 
 beforeAll(() => { crypto.randomUUID = randomUUID; });
 
@@ -21,7 +22,8 @@ beforeEach(() => {
     sessionStorage.clear();
     generateResponse.mockClear();
     useGemini.mockReturnValue({ generateResponse, isLoading: false, sessionStatus: 'active' });
-    renderHook(useInitialChatMessage).result.current.setInitialMessage(question);
+    store = createStore();
+    store.set(initialChatMessageState, question);
 });
 
 test('declining discards the question when chat is reopened', () => {

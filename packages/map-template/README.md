@@ -133,7 +133,7 @@ Note that when using the React component, the properties should conform to JSX p
 |`use-map-provider-module`|`useMapProviderModule`| Set to true if the Map Template should take MapsIndoors solution modules into consideration when determining what map type to use. |
 |`language`|`language`|`string`|The language to show textual content in. Supported values are "en" for English, "da" for Danish, "de" for German, "fr" for French, "it" for Italian, "es" for Spanish, "nl" for Dutch and "zh" for Chinese. If the prop is not set, the language of the browser will be used (if it is one of the supported languages - otherwise it will default to English). |
 |`kiosk-origin-location-id`|`kioskOriginLocationId`|`string`|If running the Map Template as a Kiosk, provide the Location ID that represents the location of the Kiosk. |
-|`timeout`|`timeout`|`number`|If you want the Map Template to reset the map position and the UI elements to the initial state after some time of inactivity, use this to specify the number of seconds of inactivity before resetting. This property is not dependent on the `kioskOriginLocationId`. |
+|`timeout`|`timeout`|`number`|Optional seconds of inactivity before the map and UI reset. Works with or without `kioskOriginLocationId`. No timer runs by default. |
 |`use-keyboard`|`useKeyboard`|`bool`|If running the Map Template as a Kiosk, set this prop to `true` and it will display a virtual keyboard. This property is dependent on the `kioskOriginLocationId`. |
 |`mi-transition-level`|`miTransitionLevel`|`number`|The zoom level on which to transition from Mapbox to MapsIndoors data. Default value is 17. This feature is only available for Mapbox. |
 |`category`|`category`|`string`|If you want to indicate an active category on the map. The value should be the Key (Administrative ID). |
@@ -191,7 +191,7 @@ The supported query parameters are the following:
 17. `useMapProviderModule` - Set to "true" if the Map Template should take MapsIndoors solution modules into consideration when determining what map type to use.
 18. `language` - The language to show textual content in. Supported values are "en" for English, "da" for Danish, "de" for German, "fr" for French, "it" for Italian, "es" for Spanish, "nl" for Dutch and "zh" for Chinese. If the prop is not set, the language of the browser will be used (if it is one of the supported languages - otherwise it will default to English).
 19. `kioskOriginLocationId` - If running the Map Template as a Kiosk, provide the Location ID that represents the location of the Kiosk.
-20. `timeout` - If you want the Map Template to reset the map position and the UI elements to the initial state after some time of inactivity, use this to specify the number of seconds of inactivity before resetting. This property is not dependent on the `kioskOriginLocationId`.
+20. `timeout` - Optional seconds of inactivity before the map and UI reset. Works with or without `kioskOriginLocationId`. No timer runs by default.
 21. `useKeyboard` -  If running the Map Template as a Kiosk, set this prop to `true` and it will display a virtual keyboard. This property is dependent on the `kioskOriginLocationId`.
 22. `miTransitionLevel` - The zoom level on which to transition from Mapbox to MapsIndoors data. Default value is 17. This feature is only available for Mapbox.
 23. `category` - If you want to indicate an active category on the map. The value should be the Key (Administrative ID).
@@ -271,3 +271,15 @@ To use the MapsIndoors instance within a Web Component, include a script tag tha
     </script>
 </body>
 ```
+
+## Inactivity and recovery
+
+Deploy the server’s pre-response expiry check (verified at `3ee6a96`) to all instances before upgrading the client. Verify that both `/api/chat/message` and `/api/chat/stream` return HTTP 404 with `Content-Type: application/json` and exactly `{"error":"Session not found"}` **before** accepting a question or starting a stream. Preserve that response through any proxy.
+
+Only that rejection permits one automatic retry. The client starts a fresh session and sends only the current question and its original context. Earlier messages stay visible locally above a divider before the affected question. They are excluded from the new session, and their map actions are disabled. A failed retry requires user action. A disconnect, partial response, ambiguous error, navigation or reset never triggers a replay.
+
+On personal desktop and mobile devices, closing the panel, going Back or leaving the page cancels an unfinished answer. The question and completed messages remain available when you return to the same page. Server expiry leaves the personal visit intact. By default, there is no inactivity timer. An explicit positive `timeout` resets the map and UI to their initial state after that many seconds of inactivity, cancelling any pending answer or retry while preserving the local transcript, consent and server session. Back and Forward still work within that visit. Previous route and location buttons are disabled while a question is pending.
+
+On shared displays, configure `kioskOriginLocationId` and a positive `timeout` in seconds. The existing inactivity timer starts when the map is ready. In either layout, inactivity or leaving the page (`pagehide`) ends the visit, even with the panel closed. The client clears messages, drafts, pending questions, position, consent, routes, search result highlights, saved results and in-memory navigation entries. Back and Forward cannot restore a previous visit. Consent lasts only for the current visit. In either mode, browser history stores only opaque entry IDs. Switching between personal and shared modes discards the associated navigation data, even when switching back. Changing screen width alone keeps the same visit. Server cleanup is best effort. A timeout cannot detect visitors switching before it elapses.
+
+Before rollout, verify expiry and two successive visits on a managed device. Confirm that the second visit requests consent again and cannot restore the first visitor’s messages or locations. Roll back the client first if the server contract needs to change.

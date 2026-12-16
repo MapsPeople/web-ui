@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import './Directions.scss';
 import { useTranslation } from 'react-i18next';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai';
 import ArrowRight from '../../assets/arrow-right.svg?react';
 import ArrowLeft from '../../assets/arrow-left.svg?react';
 import mapsIndoorsInstanceState from '../../atoms/mapsIndoorsInstanceState';
@@ -34,8 +34,7 @@ import shuttleBusOnState from '../../atoms/shuttleBusOnState';
 import appConfigState from '../../atoms/appConfigState';
 import RouteInstructionsStepHeader from '../WebComponentWrappers/RouteInstructionsStepHeader/RouteInstructionsStepHeader';
 import { ZoomLevelValues } from '../../constants/zoomLevelValues';
-
-let directionsRenderer;
+import mapResetState from '../../atoms/mapResetState';
 
 Directions.propTypes = {
     isOpen: PropTypes.bool,
@@ -57,6 +56,8 @@ Directions.propTypes = {
 function Directions({ isOpen, onBack, onSetSize, onRouteFinished }) {
     const { t } = useTranslation();
     const requestAnimationFrameId = useRef();
+    const rendererRef = useRef(null);
+    const store = useStore();
 
     // Holds the MapsIndoors DisplayRule for the destination
     const [destinationDisplayRule, setDestinationDisplayRule] = useState(null);
@@ -113,6 +114,9 @@ function Directions({ isOpen, onBack, onSetSize, onRouteFinished }) {
 
     useEffect(() => {
         setDestinationDisplayRule(null);
+        let cancelled = false;
+        const reset = store.get(mapResetState);
+        const isCurrent = () => !cancelled && store.get(mapResetState) === reset;
 
         if (isOpen && directions) {
             setTotalTime(directions.totalTime);
@@ -120,16 +124,13 @@ function Directions({ isOpen, onBack, onSetSize, onRouteFinished }) {
             // 6 percent of smallest of viewport height or width
             const padding = Math.min(window.innerHeight, window.innerWidth) * 0.06;
 
-            // Set the directions renderer and the route to null, in order to avoid multiple routes shown simultaneously.
-            directionsRenderer?.setRoute(null);
-            directionsRenderer = null;
-            
             Promise.all([getBottomPadding(padding), getLeftPadding(padding)]).then(([bottomPadding, leftPadding]) => {
+                if (!isCurrent()) return;
                 const disableKioskStepMove = appConfig?.appSettings?.disableKioskStepMove === 'true';
                 const disableDesktopStepMove = appConfig?.appSettings?.disableDesktopStepMove === 'true';
                 const shouldFitBounds = (isKioskContext && disableKioskStepMove) || (isDesktop && !disableDesktopStepMove);
 
-                directionsRenderer = new window.mapsindoors.directions.DirectionsRenderer({
+                const renderer = new window.mapsindoors.directions.DirectionsRenderer({
                     mapsIndoors: mapsIndoorsInstance,
                     fitBounds: shouldFitBounds,
                     fitBoundsPadding: shouldFitBounds ? undefined : {
@@ -139,9 +140,11 @@ function Directions({ isOpen, onBack, onSetSize, onRouteFinished }) {
                         right: padding
                     }
                 });
-                directionsRenderer.setRoute(directions.directionsResult).then(() => {
+                rendererRef.current = renderer;
+                renderer.setRoute(directions.directionsResult).then(() => {
+                    if (!isCurrent() || rendererRef.current !== renderer) return;
                     // Set the step index to be 0 in order to display the correct instruction on the map.
-                    directionsRenderer.setStepIndex(0);
+                    renderer.setStepIndex(0);
                     
                     // Clear selection pin to avoid dual pins - route pins will handle navigation
                     if (mapsIndoorsInstance) {
@@ -166,14 +169,11 @@ function Directions({ isOpen, onBack, onSetSize, onRouteFinished }) {
         }
         
         return () => {
-            // Cleanup: stop rendering directions when component unmounts or dependencies change
-            if (directionsRenderer) {
-                directionsRenderer.setRoute(null);
-                directionsRenderer = null;
-            }
+            cancelled = true;
+            stopRendering();
             setMinZoom(appConfig?.appSettings?.minZoom ?? ZoomLevelValues.minZoom);
         };
-    }, [isOpen, directions, mapsIndoorsInstance, travelMode, shuttleBusOn, appConfig, wayfindingOriginHighlightLocation]);
+    }, [isOpen, directions, mapsIndoorsInstance, travelMode, shuttleBusOn, appConfig, wayfindingOriginHighlightLocation, store]);
 
 
     /**
@@ -221,7 +221,7 @@ function Directions({ isOpen, onBack, onSetSize, onRouteFinished }) {
             if (isKioskContext) {
                 setQRCodeLink(null);
             }
-            if (directionsRenderer) {
+            if (rendererRef.current) {
                 stopRendering();
                 setMinZoom(appConfig?.appSettings?.minZoom ?? ZoomLevelValues.minZoom);
             }
@@ -257,18 +257,14 @@ function Directions({ isOpen, onBack, onSetSize, onRouteFinished }) {
      * Render the next navigation step on the map.
      */
     function onNext() {
-        if (directionsRenderer) {
-            directionsRenderer.nextStep();
-        }
+        rendererRef.current?.nextStep();
     }
 
     /**
      * Render the previous navigation step on the map.
      */
     function onPrevious() {
-        if (directionsRenderer) {
-            directionsRenderer.previousStep();
-        }
+        rendererRef.current?.previousStep();
     }
 
     function nextStep() {
@@ -289,8 +285,8 @@ function Directions({ isOpen, onBack, onSetSize, onRouteFinished }) {
      * Stop rendering directions on the map.
      */
     function stopRendering() {
-        directionsRenderer?.setRoute(null);
-        directionsRenderer = null;
+        rendererRef.current?.setRoute(null);
+        rendererRef.current = null;
     }
 
     /**

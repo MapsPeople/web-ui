@@ -24,7 +24,7 @@ const DEFAULT_LOCATIONS_TO_SHOW = 3;
  * @param {Function} [props.onShowRoute] - Invoked with { originLocationId, destinationLocationId }
  *   on route-button click.
  */
-const ChatSearchResults = ({ locations, distanceResults, onShowRoute }) => {
+const ChatSearchResults = ({ locations, distanceResults, onShowRoute, disabled }) => {
     const [isExpanded, setIsExpanded] = useState(false);
 
     // Jotai state for location handling
@@ -53,7 +53,7 @@ const ChatSearchResults = ({ locations, distanceResults, onShowRoute }) => {
      * Handle location click - navigate to location on map
      * Similar to LocationHandler pattern
      */
-    const handleLocationClick = async (location) => {
+    const handleLocationClick = (location) => {
         if (!mapsIndoorsInstance) return;
 
         setCurrentLocation(location);
@@ -72,33 +72,11 @@ const ChatSearchResults = ({ locations, distanceResults, onShowRoute }) => {
             mapsIndoorsInstance.setFloor(locationFloor);
         }
 
-        // Calculate padding and navigate to location
-        const [bottomPadding, leftPadding] = await Promise.all([
-            getBottomPadding(),
-            getLeftPadding()
-        ]);
-
         mapsIndoorsInstance.goTo(location, {
             maxZoom: 25,
-            padding: { bottom: bottomPadding, left: leftPadding, top: 0, right: 0 }
+            padding: { bottom: isDesktop ? 0 : 200, left: 0, top: 0, right: 0 }
         });
     };
-
-    /**
-     * Get bottom padding when selecting a location
-     */
-    const getBottomPadding = async () => {
-        if (isDesktop) {
-            return 0;
-        } else {
-            return 200;
-        }
-    };
-
-    /**
-     * Get left padding when selecting a location
-     */
-    const getLeftPadding = async () => 0;
 
     const handleToggle = () => {
         setIsExpanded(!isExpanded);
@@ -113,6 +91,7 @@ const ChatSearchResults = ({ locations, distanceResults, onShowRoute }) => {
                     return (
                         <ChatListItemLocation
                             key={location.id}
+                            disabled={disabled}
                             location={location}
                             locationClicked={() => handleLocationClick(location)}
                             durationSeconds={distanceEntry?.duration}
@@ -144,6 +123,7 @@ ChatSearchResults.displayName = 'ChatSearchResults';
 
 ChatSearchResults.propTypes = {
     locations: PropTypes.array.isRequired,
+    disabled: PropTypes.bool,
     distanceResults: PropTypes.array,
     onShowRoute: PropTypes.func
 };

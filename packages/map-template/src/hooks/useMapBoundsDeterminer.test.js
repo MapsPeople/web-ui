@@ -7,6 +7,7 @@ import { useIsDesktop } from './useIsDesktop';
 import mapsIndoorsInstanceState from '../atoms/mapsIndoorsInstanceState';
 import currentVenueNameState from '../atoms/currentVenueNameState';
 import venuesInSolutionState from '../atoms/venuesInSolutionState';
+import mapResetState from '../atoms/mapResetState';
 import locationIdState from '../atoms/locationIdState';
 import kioskOriginLocationIdState from '../atoms/kioskOriginLocationIdState';
 import centerState from '../atoms/centerState';
@@ -85,6 +86,15 @@ describe('useMapBoundsDeterminer', () => {
 
     afterEach(() => {
         delete window.mapsindoors;
+    });
+
+    it.each([true, false])('restores the original bounds on map reset (desktop = %s)', desktop => {
+        useIsDesktop.mockReturnValue(desktop);
+        renderUseMapBoundsDeterminer(store);
+        const { setCenter } = mapsIndoorsInstance.getMapView();
+        setCenter.mockClear();
+        act(() => store.set(mapResetState, 1));
+        expect(setCenter).toHaveBeenCalledWith({ lat: 55, lng: 10 });
     });
 
     it('goes to the Location when it has loaded', async () => {

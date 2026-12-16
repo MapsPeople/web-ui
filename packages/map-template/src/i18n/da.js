@@ -138,6 +138,8 @@ const da = {
     'Session limit almost reached': 'Sessionsgrænsen er næsten nået',
     'Session limit reached': 'Sessionsgrænsen er nået',
     'Session limit message': 'Din session har nået sin token-grænse. Start en ny session for at fortsætte.',
+    'Session expired': 'Den tidligere samtale er udløbet. Tidligere beskeder sendes ikke med i den nye samtale.',
+    'Session restart failed': 'Vi kunne ikke svare i en ny samtale. Send dit spørgsmål igen.',
     'Start new session': 'Start ny session',
     'Ask unavailable message': 'Spørg med AI er ikke tilgængelig lige nu.',
     // Location Consent

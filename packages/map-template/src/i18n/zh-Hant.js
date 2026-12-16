@@ -138,6 +138,8 @@ const zhHant = {
       'Session limit almost reached': '幾乎已達到工作階段上限',
       'Session limit reached': '已達到工作階段上限',
       'Session limit message': '您的對話已達到長度上限。請開始新的工作階段以繼續。',
+      'Session expired': '上次對話已逾時。先前的訊息不會傳送到新對話中。',
+      'Session restart failed': '無法在新對話中回答。請重新傳送問題。',
       'Start new session': '開始新的工作階段',
       'Ask unavailable message': '詢問 AI 目前無法使用。',
       // Location Consent

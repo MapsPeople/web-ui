@@ -21,7 +21,7 @@ export function useDirectionsRouteViewportFit() {
     const kioskLocation = useAtomValue(kioskLocationState);
     const isDesktop = useIsDesktop();
 
-    return async (directionsResult) => {
+    return async (directionsResult, signal) => {
         if (!mapsIndoorsInstance?.goTo || !directionsResult?.legs) return;
 
         const features = directionsResult.legs.flatMap(leg =>
@@ -39,6 +39,7 @@ export function useDirectionsRouteViewportFit() {
             isDesktop ? (kioskLocation ? padding : getDesktopPaddingLeft()) : padding
         ]);
 
+        if (signal?.aborted) return;
         mapsIndoorsInstance.goTo(
             { type: 'FeatureCollection', features },
             {
