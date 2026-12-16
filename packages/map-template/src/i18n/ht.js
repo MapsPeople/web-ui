@@ -138,6 +138,8 @@ const ht = {
     'Session limit almost reached': 'Sesyon an prèske rive nan limit li',
     'Session limit reached': 'Sesyon an rive nan limit li',
     'Session limit message': 'Sesyon ou an rive nan limit token li. Tanpri kòmanse yon nouvo sesyon pou kontinye.',
+    'Session expired': 'Konvèsasyon anvan an ekspire. Ansyen mesaj yo p ap voye nan nouvo konvèsasyon an.',
+    'Session restart failed': 'Nou pa t kapab reponn nan yon nouvo konvèsasyon. Tanpri voye kesyon an ankò.',
     'Start new session': 'Kòmanse yon nouvo sesyon',
     'Ask unavailable message': 'Mande AI pa disponib kounye a.',
     // Location Consent

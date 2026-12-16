@@ -1,8 +1,15 @@
 import i18n from 'i18next';
 import { MAX_MESSAGE_LENGTH } from '../constants/chat';
-import { createContext, useContext, useCallback, useState, useRef, useEffect } from 'react';
+import { createContext, useContext, useCallback, useState, useRef, useLayoutEffect, useImperativeHandle } from 'react';
 import PropTypes from 'prop-types';
-import { useAtomValue, useStore } from 'jotai';
+import { useStore } from 'jotai';
+import chatHistoryState from '../atoms/chatHistoryState';
+import userLocationShareState from '../atoms/userLocationShareState';
+import userPositionState from '../atoms/userPositionState';
+import filteredLocationsState from '../atoms/filteredLocationsState';
+import { initialChatMessageState } from '../hooks/useInitialChatMessage';
+import { chatVisitState } from '../hooks/useChatAction';
+import mapResetState from '../atoms/mapResetState';
 import apiKeyState from '../atoms/apiKeyState';
 import { readChatStreamEvents } from './parseChatStreamEvents';
 import { processFunctionData } from './processFunctionData';
@@ -19,232 +26,215 @@ const TOKEN_WARNING_STATUS = {
     SESSION_TOKEN_LIMIT_CRITICAL: 'critical'
 };
 
-export function GeminiProvider({ children, enabled }) {
-    const [isLoading, setIsLoading] = useState(false);
-    const [sessionStatus, setSessionStatus] = useState('active'); // 'active' | 'warning' | 'critical' | 'exhausted' | 'unavailable'
-    const defaultPrompt = '';
-    const apiKey = useAtomValue(apiKeyState);
+async function endSession(id) {
+    if (!id) return;
+    try {
+        await fetch(`${API_BASE_URL}/api/chat/end/${id}`, { method: 'DELETE' });
+    } catch {
+        console.warn('Could not end session.');
+    }
+}
+
+function isExpired(res, body) {
+    // Only this pre-response rejection guarantees the question was never processed.
+    return res.status === 404 && !res.redirected && body?.error === 'Session not found' &&
+        Object.keys(body).length === 1 && /^application\/json(?:;|$)/i.test(res.headers?.get('content-type'));
+}
+
+async function readResponse(res, onUpdate, current) {
+    if (!onUpdate) return res.json();
+    if (!res.body) throw new Error('Streaming response body is empty');
+
+    let response = '';
+    let functionData = null;
+    let warning;
+    for await (const chunk of readChatStreamEvents(res.body.getReader())) {
+        if (!current()) return;
+        if (TOKEN_WARNING_STATUS[chunk?.warning]) {
+            warning = chunk.warning;
+            continue;
+        }
+        if (typeof chunk?.text === 'string') {
+            onUpdate({ text: chunk.text, isThought: chunk.isThought });
+            response += chunk.text;
+        }
+        if (chunk?.functionResponse) functionData = chunk.functionResponse;
+    }
+    return { response, functionData, warning };
+}
+
+export function GeminiProvider({ children, enabled, kiosk = false, resetRef, onVisitEnd }) {
     const store = useStore();
+    const [isLoading, setIsLoading] = useState(false);
+    const [sessionStatus, setSessionStatus] = useState('active');
+    const [kioskConsent, setKioskConsent] = useState(false);
+    const previousKiosk = useRef(kiosk);
+    const session = useRef(null);
+    const request = useRef(null);
 
-    // The monthly cap is per solution, so another API key may have Ask available again
-    useEffect(() => {
-        setSessionStatus(status => status === 'unavailable' ? 'active' : status);
-    }, [apiKey]);
+    const cancelRequest = useCallback(() => {
+        const controller = request.current;
+        request.current = null;
+        controller?.abort();
+        setIsLoading(false);
+    }, []);
 
-    // Store session info - using refs to track current session without causing re-renders
-    const sessionIdRef = useRef(null);
-    const currentApiKeyRef = useRef(null);
-
-    const resetSession = useCallback(async () => {
-        if (sessionIdRef.current) {
-            try {
-                await fetch(`${API_BASE_URL}/api/chat/end/${sessionIdRef.current}`, { method: 'DELETE' });
-            } catch (error) {
-                console.warn('Error ending session on reset:', error);
-            }
-            sessionIdRef.current = null;
-            currentApiKeyRef.current = null;
-        }
-        // 'unavailable' (the solution's monthly cap is reached) lasts until the page reloads or the API key changes
+    const resetSession = useCallback(() => {
+        cancelRequest();
+        const id = session.current;
+        session.current = null;
         setSessionStatus(status => status === 'unavailable' ? status : 'active');
-    }, []);
-
-    // Helper function to create or get session
-    const ensureSession = useCallback(async (apiKey) => {
-        // Every chat request starts here, so an unset URL never reaches fetch as a relative path
-        if (!API_BASE_URL) {
-            throw new Error('VITE_CHAT_API_URL is not set. Set it at build time (see .env.example).');
+        store.set(chatVisitState, visit => visit + 1);
+        store.set(chatHistoryState, []);
+        store.set(initialChatMessageState, '');
+        store.set(userLocationShareState, null);
+        store.set(filteredLocationsState, []);
+        if (kiosk) {
+            setKioskConsent(false);
+            store.set(userPositionState, null);
         }
+        endSession(id);
+    }, [cancelRequest, kiosk, store]);
 
-        // Check if we need to create a new session
-        const needsNewSession =
-            !sessionIdRef.current ||
-            currentApiKeyRef.current !== apiKey;
+    useImperativeHandle(resetRef, () => resetSession, [resetSession]);
 
-        if (needsNewSession) {
-            setSessionStatus(status => status === 'unavailable' ? status : 'active');
-
-            // If we have an old session, clean it up first
-            if (sessionIdRef.current) {
-                try {
-                    await fetch(`${API_BASE_URL}/api/chat/end/${sessionIdRef.current}`, {
-                        method: 'DELETE'
-                    });
-                } catch (error) {
-                    console.warn('Error ending previous session:', error);
-                }
+    useLayoutEffect(() => {
+        if (kiosk && !previousKiosk.current) resetSession();
+        previousKiosk.current = kiosk;
+        if (kiosk) {
+            try {
+                sessionStorage.removeItem('chatUsageConsentAccepted');
+            } catch {
+                // Shared devices use in-memory consent even when storage is blocked.
             }
-
-            // Create new session with a client-generated session ID
-            const sessionId = crypto.randomUUID();
-            const startRes = await fetch(`${API_BASE_URL}/api/chat/start`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    apiKey,
-                    sessionId
-                })
-            });
-
-            if (!startRes.ok) {
-                const errorData = await startRes.json().catch(() => ({}));
-                throw new Error(errorData.error || `Failed to create session: ${startRes.status}`);
-            }
-
-            sessionIdRef.current = sessionId;
-            currentApiKeyRef.current = apiKey;
         }
-
-        return sessionIdRef.current;
-    }, []);
-
-    // Helper function to process function data into the shape consumers need.
-    // Returns all per-response results so they can be delivered via onComplete
-    // rather than through provider-level state.
-    const processFunctionDataCallback = useCallback((functionData) => processFunctionData(functionData), []);
-
-    const handleStreamingResponse = useCallback(async (streamRes, onUpdate, onComplete) => {
-        if (!streamRes.body) throw new Error('Streaming response body is empty');
-
-        let fullResponse = '';
-        let lastFunctionData = null;
-        let streamTokenLimitWarning;
-        for await (const chunk of readChatStreamEvents(streamRes.body.getReader())) {
-            if (TOKEN_WARNING_STATUS[chunk?.warning]) {
-                streamTokenLimitWarning = chunk.warning;
-                continue;
-            }
-
-            if (typeof chunk?.text === 'string') {
-                onUpdate({ text: chunk.text, isThought: chunk.isThought });
-                fullResponse += chunk.text;
-            }
-            if (chunk?.functionResponse) lastFunctionData = chunk.functionResponse;
-        }
-
-        if (streamTokenLimitWarning) setSessionStatus(TOKEN_WARNING_STATUS[streamTokenLimitWarning]);
-        onComplete?.({
-            response: fullResponse,
-            functionData: lastFunctionData,
-            ...processFunctionDataCallback(lastFunctionData)
+        // The parent owns the complete shared-display reset, including map history.
+        const onPageHide = kiosk ? (onVisitEnd ?? resetSession) : cancelRequest;
+        window.addEventListener('pagehide', onPageHide);
+        window.addEventListener('popstate', cancelRequest);
+        // A pending restart can resolve before the panel unmounts.
+        const unsubscribeMap = store.sub(mapResetState, cancelRequest);
+        const unsubscribe = store.sub(apiKeyState, () => {
+            resetSession();
+            setSessionStatus('active');
         });
-        return fullResponse;
-    }, [processFunctionDataCallback]);
-
-    const handleNonStreamingResponse = useCallback(async (messageRes, onComplete) => {
-        const { response, tools, functionData, warning } = await messageRes.json();
-
-        if (TOKEN_WARNING_STATUS[warning]) setSessionStatus(TOKEN_WARNING_STATUS[warning]);
-
-        const processed = processFunctionDataCallback(functionData);
-
-        if (onComplete) {
-            onComplete({
-                response,
-                tools,
-                functionData,
-                searchResultIds: processed.searchResultIds,
-                directionsLocationIds: processed.directionsLocationIds,
-                distanceResults: processed.distanceResults,
-            });
-        }
-
-        return response;
-    }, [processFunctionDataCallback]);
-
-    // Wrapper function to generate a response using the Gemini service
-    // Supports optional callbacks for streaming and intermediate data
-    const generateResponseWrapper = useCallback(async (apiKey, prompt, options = {}) => {
-        if (!enabled) {
-            const errorMessage = '';
-            if (options.onComplete) {
-                options.onComplete({ response: errorMessage, error: new Error('Gemini provider is disabled') });
-            }
-            return errorMessage;
-        }
-
-        setIsLoading(true);
-
-        try {
-            const { onUpdate, onComplete } = options;
-            const sessionId = await ensureSession(apiKey);
-            const endpoint = onUpdate ? 'stream' : 'message';
-            const res = await fetch(`${API_BASE_URL}/api/chat/${endpoint}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ sessionId, message: prompt, extra: options.extra || {} })
-            });
-
-            if (!res.ok) {
-                if (res.status === 404 && sessionId === sessionIdRef.current &&
-                    apiKey === currentApiKeyRef.current && apiKey === store.get(apiKeyState)) {
-                    sessionIdRef.current = null;
-                    currentApiKeyRef.current = null;
-                }
-                const errorData = await res.json().catch(() => ({}));
-                throw new Error(errorData.error || `HTTP error! status: ${res.status}`);
-            }
-
-            if (onUpdate) return await handleStreamingResponse(res, onUpdate, onComplete);
-            return await handleNonStreamingResponse(res, onComplete);
-        } catch (error) {
-            if (error?.message === 'MESSAGE_TOO_LONG') {
-                const response = i18n.t('Chat message too long', { limit: MAX_MESSAGE_LENGTH });
-                options.onComplete?.({ response, error });
-                return response;
-            }
-
-            if (error?.message === 'SESSION_TOKEN_LIMIT_EXCEEDED') {
-                setSessionStatus('exhausted');
-                const limitMessage = 'SESSION_LIMIT_MESSAGE';
-                if (options.onComplete) {
-                    options.onComplete({ response: limitMessage, error });
-                }
-                return limitMessage;
-            }
-
-            // The chat server answers 503 with this code when the solution's monthly cap is reached.
-            // Keyed on the code, not the status: a 503 can also mean the MCP server is down.
-            if (error?.message === 'ASK_UNAVAILABLE') {
-                // A late answer for a previous API key must not disable Ask for the current one.
-                // Read the store, not a ref set in an effect: a child can send with a new key before this provider's effects run.
-                if (apiKey === store.get(apiKeyState)) {
-                    setSessionStatus('unavailable');
-                }
-                const unavailableMessage = 'ASK_UNAVAILABLE_MESSAGE';
-                if (options.onComplete) {
-                    options.onComplete({ response: unavailableMessage, error });
-                }
-                return unavailableMessage;
-            }
-
-            console.error('Error generating response.');
-
-            const errorMessage = 'I\'m sorry, I encountered an error processing your request. Please try again later.';
-            // Call onComplete with error if provided
-            if (options.onComplete) {
-                options.onComplete({ response: errorMessage, error });
-            }
-            return errorMessage;
-        } finally {
-            setIsLoading(false);
-        }
-    }, [ensureSession, enabled, handleStreamingResponse, handleNonStreamingResponse, store]);
-
-    // Cleanup: end session on unmount
-    useEffect(() => {
         return () => {
-            if (sessionIdRef.current) {
-                fetch(`${API_BASE_URL}/api/chat/end/${sessionIdRef.current}`, {
-                    method: 'DELETE'
-                }).catch(error => {
-                    console.warn('Error ending session on unmount:', error);
-                });
+            window.removeEventListener('pagehide', onPageHide);
+            window.removeEventListener('popstate', cancelRequest);
+            unsubscribeMap();
+            unsubscribe();
+            if (kiosk) resetSession();
+            else {
+                cancelRequest();
+                endSession(session.current);
+                session.current = null;
             }
         };
-    }, []);
+    }, [store, resetSession, kiosk, cancelRequest, onVisitEnd]);
+
+    useLayoutEffect(() => {
+        if (!enabled) cancelRequest();
+    }, [enabled, cancelRequest]);
+
+    const generateResponseWrapper = useCallback(async (apiKey, prompt, options = {}) => {
+        const { onUpdate, onComplete, onExpired } = options;
+        if (!enabled) {
+            onComplete?.({ response: '', error: new Error('Provider is disabled') });
+            return '';
+        }
+        if (request.current || apiKey !== store.get(apiKeyState)) return '';
+        if (sessionStatus === 'unavailable') {
+            onComplete?.({ response: 'ASK_UNAVAILABLE_MESSAGE', error: new Error('ASK_UNAVAILABLE') });
+            return 'ASK_UNAVAILABLE_MESSAGE';
+        }
+
+        const controller = new AbortController();
+        request.current = controller;
+        if (options.onCancel) controller.signal.addEventListener('abort', options.onCancel, { once: true });
+        const current = () => request.current === controller && apiKey === store.get(apiKeyState);
+        const post = (endpoint, body) => fetch(`${API_BASE_URL}/api/chat/${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: controller.signal
+        });
+        setIsLoading(true);
+        let restarted = false;
+        let result;
+        try {
+            if (!API_BASE_URL) throw new Error('VITE_CHAT_API_URL is not set. Set it at build time (see .env.example).');
+            while (current()) {
+                if (!session.current) {
+                    setSessionStatus(status => status === 'unavailable' ? status : 'active');
+                    const sessionId = crypto.randomUUID();
+                    const start = await post('start', { apiKey, sessionId });
+                    if (!current()) {
+                        if (start.ok && sessionId !== session.current) endSession(sessionId);
+                        return '';
+                    }
+                    if (!start.ok) {
+                        const body = await start.json().catch(() => null);
+                        throw new Error(body?.error || `Failed to create session: ${start.status}`);
+                    }
+                    session.current = sessionId;
+                }
+
+                const res = await post(onUpdate ? 'stream' : 'message', {
+                    sessionId: session.current, message: prompt, extra: options.extra || {}
+                });
+                if (!current()) return '';
+                if (!res.ok) {
+                    const body = await res.json().catch(() => null);
+                    if (!current()) return '';
+                    if (isExpired(res, body)) {
+                        session.current = null;
+                        if (!restarted) {
+                            restarted = true;
+                            store.set(filteredLocationsState, []);
+                            onExpired?.();
+                            continue;
+                        }
+                    }
+                    throw new Error(body?.error || `HTTP error! status: ${res.status}`);
+                }
+
+                const data = await readResponse(res, onUpdate, current);
+                if (!current()) return '';
+                if (TOKEN_WARNING_STATUS[data.warning]) setSessionStatus(TOKEN_WARNING_STATUS[data.warning]);
+                result = {
+                    response: data.response,
+                    ...(!onUpdate && { tools: data.tools }),
+                    functionData: data.functionData,
+                    ...processFunctionData(data.functionData)
+                };
+                break;
+            }
+        } catch (error) {
+            if (!current()) return '';
+            let response;
+            if (error?.message === 'MESSAGE_TOO_LONG') {
+                response = i18n.t('Chat message too long', { limit: MAX_MESSAGE_LENGTH });
+            } else if (error?.message === 'SESSION_TOKEN_LIMIT_EXCEEDED') {
+                setSessionStatus('exhausted');
+                response = 'SESSION_LIMIT_MESSAGE';
+            } else if (error?.message === 'ASK_UNAVAILABLE') {
+                setSessionStatus('unavailable');
+                response = 'ASK_UNAVAILABLE_MESSAGE';
+            } else {
+                console.error('Error generating response.');
+                response = restarted ? 'SESSION_RESTART_FAILED' : 'I\'m sorry, I encountered an error processing your request. Please try again later.';
+            }
+            result = { response, error };
+        } finally {
+            if (current()) {
+                request.current = null;
+                setIsLoading(false);
+            }
+        }
+        if (!result) return '';
+        onComplete?.(result);
+        return result.response;
+    }, [enabled, store, sessionStatus]);
 
     // Provider value
     const geminiContextValue = {
@@ -252,7 +242,11 @@ export function GeminiProvider({ children, enabled }) {
         enabled: enabled && sessionStatus !== 'unavailable',
         generateResponse: generateResponseWrapper,
         isLoading,
-        defaultPrompt,
+        defaultPrompt: '',
+        kiosk,
+        kioskConsent,
+        setKioskConsent,
+        cancelRequest,
         sessionStatus,
         resetSession
     };
@@ -277,5 +271,8 @@ export default GeminiProvider;
 
 GeminiProvider.propTypes = {
     children: PropTypes.node.isRequired,
-    enabled: PropTypes.bool
+    enabled: PropTypes.bool,
+    kiosk: PropTypes.bool,
+    resetRef: PropTypes.object,
+    onVisitEnd: PropTypes.func
 };

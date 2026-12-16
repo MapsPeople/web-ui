@@ -1,18 +1,32 @@
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
-import { useInitialChatMessage } from '../../hooks/useInitialChatMessage';
+import currentLocationState from '../../atoms/currentLocationState';
+import currentVenueNameState from '../../atoms/currentVenueNameState';
+import mapResetState from '../../atoms/mapResetState';
+import mapsIndoorsInstanceState from '../../atoms/mapsIndoorsInstanceState';
+import searchResultsState from '../../atoms/searchResultsState';
+import venueListState from '../../atoms/venueListState';
+import { initialChatMessageState } from '../../hooks/useInitialChatMessage';
 import initI18n from '../../i18n/initialize';
 import Search from './Search';
 
 jest.mock('../../providers/GeminiProvider', () => ({ useGemini: () => ({ enabled: true }) }));
-jest.mock('../../hooks/useIsDesktop', () => ({ useIsDesktop: () => true }));
+let mockDesktop = true;
+jest.mock('../../hooks/useIsDesktop', () => ({ useIsDesktop: () => mockDesktop }));
 jest.mock('../../hooks/useIsKioskContext', () => ({ useIsKioskContext: () => false }));
 jest.mock('../../helpers/GetDesktopPaddingLeft', () => () => 0);
 jest.mock('../../helpers/GetDesktopPaddingBottom', () => () => 0);
 jest.mock('../../assets/legend.svg?react', () => () => null, { virtual: true });
 jest.mock('../../assets/ask-with-ai-icon.svg?react', () => () => null, { virtual: true });
 jest.mock('./Categories/Categories', () => () => null);
-jest.mock('../WebComponentWrappers/ListItemLocation/ListItemLocation', () => () => null);
+jest.mock('../WebComponentWrappers/ListItemLocation/ListItemLocation', () => {
+    const PropTypes = require('prop-types');
+    function Result({ locationClicked }) {
+        return <button onClick={locationClicked}>Select</button>;
+    }
+    Result.propTypes = { locationClicked: PropTypes.func };
+    return Result;
+});
 jest.mock('../WebComponentWrappers/Keyboard/Keyboard', () => () => null);
 jest.mock('../WebComponentWrappers/Search/Search', () => {
     const React = require('react');
@@ -68,24 +82,20 @@ beforeAll(() => {
     initI18n('en');
 });
 
-beforeEach(() => {
-    renderHook(useInitialChatMessage).result.current.clearInitialMessage();
-});
-
 function renderSearch(onOpenChat = jest.fn()) {
     const store = createStore();
     render(
         <Provider store={store}>
-            <Search categories={[]} isOpen onOpenChat={onOpenChat} />
+            <div className="mapsindoors-map"><Search categories={[]} isOpen onOpenChat={onOpenChat} /></div>
         </Provider>
     );
     const input = screen.getByLabelText('Search input');
     fireEvent.focus(input);
-    return { input, onOpenChat };
+    return { input, onOpenChat, store };
 }
 
 test.each(['button', 'enter'])('keeps oversized search text and shows an inline error on %s submit', method => {
-    const { input, onOpenChat } = renderSearch();
+    const { input, onOpenChat, store } = renderSearch();
     fireEvent.change(input, { target: { value: tooLong } });
 
     if (method === 'button') {
@@ -97,7 +107,7 @@ test.each(['button', 'enter'])('keeps oversized search text and shows an inline 
     expect(screen.getByRole('alert')).toHaveTextContent(tooLongMessage);
     expect(input.value).toBe(tooLong);
     expect(onOpenChat).not.toHaveBeenCalled();
-    expect(renderHook(useInitialChatMessage).result.current.getInitialMessage()).toBe('');
+    expect(store.get(initialChatMessageState)).toBe('');
 
     fireEvent.change(input, { target: { value: atLimit } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -110,5 +120,53 @@ test.each(['button', 'enter'])('keeps oversized search text and shows an inline 
 
     expect(onOpenChat).toHaveBeenCalledTimes(1);
     expect(input.value).toBe('');
-    expect(renderHook(useInitialChatMessage).result.current.getInitialMessage()).toBe(atLimit);
+    expect(store.get(initialChatMessageState)).toBe(atLimit);
+});
+
+test.each([
+    [true, 'venue'], [false, 'venue'], [true, 'idle'], [false, 'idle']
+])('ignores a previous visit after a delayed lookup (desktop = %s, stage = %s)', async (desktop, stage) => {
+    mockDesktop = desktop;
+    const { store } = renderSearch();
+    let finish;
+    const getVenue = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+    window.mapsindoors = {
+        MapsIndoors: { addVenuesToSync: jest.fn(), removeVenuesToSync: jest.fn() },
+        services: { VenuesService: { getVenue } }
+    };
+    const callbacks = {};
+    const once = (name, callback) => { callbacks[name] = callback; };
+    const map = {
+        on: jest.fn(), off: jest.fn(), once, setVenue: jest.fn(), getMapView: () => ({ once }),
+        getFloor: () => 1, setFloor: jest.fn(), goTo: jest.fn()
+    };
+    const venue = { id: 'target', name: 'target' };
+    act(() => {
+        store.set(mapsIndoorsInstanceState, map);
+        store.set(currentVenueNameState, 'home');
+        store.set(venueListState, [venue]);
+        store.set(searchResultsState, [{ id: 'old', properties: { venueId: venue.id, floor: 2 } }]);
+    });
+    fireEvent.click(screen.getByText('Select'));
+    expect(getVenue).toHaveBeenCalledWith(venue.id);
+    if (stage === 'idle') {
+        await act(async () => finish(venue));
+        callbacks.locations_changed();
+        expect(callbacks.idle).toBeDefined();
+    }
+    act(() => {
+        store.set(mapResetState, 1);
+        store.set(currentVenueNameState, 'home');
+    });
+    await act(async () => {
+        if (stage === 'venue') finish(venue);
+        else callbacks.idle();
+    });
+    if (stage === 'venue') expect(map.setVenue).not.toHaveBeenCalled();
+    expect(store.get(currentVenueNameState)).toBe('home');
+    expect(store.get(currentLocationState)).toBeNull();
+    expect(map.setFloor).not.toHaveBeenCalled();
+    expect(map.goTo).not.toHaveBeenCalled();
+    mockDesktop = true;
+    delete window.mapsindoors;
 });

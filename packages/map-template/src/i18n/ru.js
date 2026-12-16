@@ -138,6 +138,8 @@ const ru = {
     'Session limit almost reached': 'Лимит сессии почти исчерпан',
     'Session limit reached': 'Достигнут лимит сессии',
     'Session limit message': 'Ваша сессия достигла лимита токенов. Начните новую сессию, чтобы продолжить.',
+    'Session expired': 'Срок действия предыдущего диалога истёк. Прежние сообщения не передаются в новый диалог.',
+    'Session restart failed': 'Не удалось ответить в новом диалоге. Отправьте вопрос ещё раз.',
     'Start new session': 'Начать новую сессию',
     'Ask unavailable message': 'Функция «Спросить ИИ» сейчас недоступна.',
     // Location Consent

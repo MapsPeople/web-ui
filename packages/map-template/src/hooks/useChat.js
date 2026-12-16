@@ -18,6 +18,7 @@ import { isPointInsideMaxBounds, isRouteInsideMaxBounds } from '../helpers/GetMa
 import getDesktopPaddingLeft from '../helpers/GetDesktopPaddingLeft';
 import getDesktopPaddingBottom from '../helpers/GetDesktopPaddingBottom';
 import fitMapBoundsToLocations from '../helpers/FitMapBoundsToLocations';
+import { useChatAction } from './useChatAction';
 import { useIsDesktop } from './useIsDesktop';
 import { useDirectionsRouteViewportFit } from './useDirectionsRouteViewportFit';
 
@@ -54,7 +55,9 @@ export const useChatLocations = () => {
     const kioskLocation = useAtomValue(kioskLocationState);
     const isDesktop = useIsDesktop();
 
+    const startAction = useChatAction();
     const handleChatLocations = useCallback(async (locations) => {
+        const signal = startAction();
         if (!locations || locations.length === 0) {
             setFilteredLocations([]);
             return;
@@ -67,13 +70,15 @@ export const useChatLocations = () => {
                 changeFloorIfNeeded(locations, mapsIndoorsInstance);
 
                 const [bottomPadding, leftPadding] = await Promise.all([getBottomPadding(isDesktop, kioskLocation), getLeftPadding(isDesktop, kioskLocation)]);
+                if (signal.aborted) return;
                 await fitMapBoundsToLocations(locations, mapsIndoorsInstance, currentVenueName, bottomPadding, leftPadding);
             }
         } catch (error) {
+            if (signal.aborted) return;
             console.error('useChatLocations: Error handling locations:', error);
             setFilteredLocations([]);
         }
-    }, [setFilteredLocations, mapsIndoorsInstance, currentVenueName, isDesktop, kioskLocation]);
+    }, [startAction, setFilteredLocations, mapsIndoorsInstance, currentVenueName, isDesktop, kioskLocation]);
 
     return handleChatLocations;
 };
@@ -149,7 +154,9 @@ export const useChatDirections = (pushAppView, appViews) => {
     const maxBounds = useAtomValue(maxBoundsState);
     const fitDirectionsRouteToViewport = useDirectionsRouteViewportFit();
 
-    const handleChatShowRoute = useCallback(async (directionIds) => {
+    const startAction = useChatAction();
+    const handleChatShowRoute = useCallback(async (directionIds, owner) => {
+        const signal = startAction();
         if (!directionIds || !directionIds.originLocationId || !directionIds.destinationLocationId) {
             return;
         }
@@ -198,6 +205,7 @@ export const useChatDirections = (pushAppView, appViews) => {
             // Fetch destination location
             const destinationLocation = await destinationPromise;
 
+            if (signal.aborted || owner?.aborted) return;
             if (!destinationLocation?.geometry) {
                 console.error('useChatDirections: Failed to fetch destination location or missing geometry');
                 return;
@@ -217,6 +225,7 @@ export const useChatDirections = (pushAppView, appViews) => {
                 excludeHighwayTypes: shuttleBusOn ? [] : ['busway']
             });
 
+            if (signal.aborted || owner?.aborted) return;
             if (!directionsResult?.legs) {
                 console.error('useChatDirections: Failed to calculate route');
                 return;
@@ -232,11 +241,11 @@ export const useChatDirections = (pushAppView, appViews) => {
             setHasFoundRoute(true);
 
             pushAppView(appViews.DIRECTIONS);
-            await fitDirectionsRouteToViewport(directionsResult);
+            await fitDirectionsRouteToViewport(directionsResult, signal);
         } catch (error) {
             console.error('useChatDirections: Error fetching locations or calculating route:', error);
         }
-    }, [directionsService, travelMode, accessibilityOn, shuttleBusOn, maxBounds, setDirectionsResponse, setHasFoundRoute, setNotificationMessage, t, pushAppView, appViews, fitDirectionsRouteToViewport]);
+    }, [startAction, directionsService, travelMode, accessibilityOn, shuttleBusOn, maxBounds, setDirectionsResponse, setHasFoundRoute, setNotificationMessage, t, pushAppView, appViews, fitDirectionsRouteToViewport]);
 
     return handleChatShowRoute;
 };

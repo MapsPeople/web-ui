@@ -138,6 +138,8 @@ const zhHans = {
     'Session limit almost reached': '几乎已达到会话限制',
     'Session limit reached': '已达到会话限制',
     'Session limit message': '本次会话已达到长度上限。请开始新会话以继续。',
+    'Session expired': '上次对话已过期。之前的消息不会发送到新对话中。',
+    'Session restart failed': '未能在新对话中回答。请重新发送问题。',
     'Start new session': '开始新会话',
     'Ask unavailable message': '询问 AI 目前不可用。',
     // Location Consent

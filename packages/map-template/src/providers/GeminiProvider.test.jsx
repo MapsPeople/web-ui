@@ -150,7 +150,7 @@ describe('GeminiProvider when the chat server answers ASK_UNAVAILABLE (monthly c
             await pending;
         });
 
-        expect(await pending).toBe('ASK_UNAVAILABLE_MESSAGE');
+        expect(await pending).toBe('');
         expect(result.current.sessionStatus).toBe('active');
         expect(result.current.enabled).toBe(true);
     });
@@ -197,7 +197,7 @@ function streamResponse(text, failure) {
         if (failure) throw failure;
         return { done: true };
     }
-    return { ok: true, body: { getReader: () => ({ read }) } };
+    return { ok: true, body: { getReader: () => ({ cancel: async () => {}, releaseLock: jest.fn(), read }) } };
 }
 
 const action = 'data: {"functionResponse":{"key":"single_location","value":"a"}}\r\n\r\n';
@@ -236,20 +236,66 @@ it('preserves text, warnings and actions across single-byte reads', async () => 
     expect(result.current.sessionStatus).toBe('critical');
 });
 
-it.each(['stream', 'message'])('starts a new session only on explicit retry after a %s 404', async endpoint => {
+const missing = { ...fail(404, { error: 'Session not found' }), headers: { get: () => 'application/json; charset=utf-8' } };
+
+it.each(['stream', 'message'])('retries the same %s turn once after confirmed expiry', async endpoint => {
     jest.spyOn(crypto, 'randomUUID').mockReturnValueOnce('old').mockReturnValueOnce('new');
-    const responses = { [endpoint]: fail(404, { error: 'Session not found' }) };
-    mockFetch(responses);
+    const streaming = endpoint === 'stream';
+    const success = streaming ? streamResponse(partial + done) : ok({ response: 'café' });
+    global.fetch = jest.fn().mockResolvedValueOnce(ok()).mockResolvedValueOnce(missing)
+        .mockResolvedValueOnce(ok()).mockResolvedValueOnce(success).mockResolvedValue(ok());
     const { result } = renderGemini();
-    const options = { streaming: endpoint === 'stream' };
-    const { response, onComplete } = await ask(result, options);
+    const onExpired = jest.fn();
+    const onComplete = jest.fn();
+    const onUpdate = jest.fn();
+    const extra = { venue: { name: 'main' } };
+    await act(async () => {
+        expect(await result.current.generateResponse('api-key', 'question', {
+            onExpired, onComplete, onUpdate: streaming ? onUpdate : undefined, extra
+        })).toBe('café');
+    });
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    if (streaming) {
+        expect(onUpdate).toHaveBeenCalledTimes(1);
+        expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ searchResultIds: ['a'] }));
+    }
+    expect(fetch.mock.calls.map(([url]) => url.split('/').pop())).toEqual(['start', endpoint, 'start', endpoint]);
+    expect(fetch.mock.calls.map(([, request]) => JSON.parse(request.body))).toEqual([
+        { apiKey: 'api-key', sessionId: 'old' }, { message: 'question', extra, sessionId: 'old' },
+        { apiKey: 'api-key', sessionId: 'new' }, { message: 'question', extra, sessionId: 'new' }
+    ]);
+});
+
+it.each([
+    fail(404), fail(404, { error: 'Not found' }), { ...missing, redirected: true },
+    { ...missing, headers: { get: () => 'text/plain' } },
+    { ...missing, json: async () => ({ error: 'Session not found', detail: 'other' }) },
+    { ...missing, status: 500 }
+])('does not replay an ambiguous rejection %#', async message => {
+    mockFetch({ message });
+    const { result } = renderGemini();
+    const { response, onComplete } = await ask(result, {});
     expect(response).toBe(GENERIC_ERROR);
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledTimes(2);
+});
 
-    responses[endpoint] = options.streaming ? streamResponse(done) : ok({ response: '' });
-    expect((await ask(result, options)).response).toBe('');
-    expect(fetch.mock.calls.map(([, request]) => JSON.parse(request.body).sessionId)).toEqual(['old', 'old', 'new', 'new']);
+it.each([
+    [missing, 4, 'SESSION_RESTART_FAILED', 'active'],
+    [fail(500), 3, 'SESSION_RESTART_FAILED', 'active'],
+    [fail(503, { error: 'ASK_UNAVAILABLE' }), 3, 'ASK_UNAVAILABLE_MESSAGE', 'unavailable'],
+    [fail(429, { error: 'SESSION_TOKEN_LIMIT_EXCEEDED' }), 3, 'SESSION_LIMIT_MESSAGE', 'exhausted']
+])('stops after recovery fails %#', async (failure, count, expected, status) => {
+    global.fetch = jest.fn().mockResolvedValueOnce(ok()).mockResolvedValueOnce(missing);
+    if (count === 4) fetch.mockResolvedValueOnce(ok());
+    fetch.mockResolvedValue(failure);
+    const { result } = renderGemini();
+    const { response, onComplete } = await ask(result, {});
+    expect(response).toBe(expected);
+    expect(result.current.sessionStatus).toBe(status);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(count);
 });
 
 it.each(['api-key', 'other-key'])('ignores a late 404 after replacing the session for %s', async apiKey => {
@@ -268,10 +314,26 @@ it.each(['api-key', 'other-key'])('ignores a late 404 after replacing the sessio
     });
     await ask(result, { apiKey });
     await act(async () => {
-        answer(fail(404));
+        answer(missing);
         await pending;
     });
     await ask(result, { apiKey });
+    expect(crypto.randomUUID).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).sessionId).toBe('new');
+});
+
+it('keeps the replacement session when the old DELETE finishes late', async () => {
+    jest.spyOn(crypto, 'randomUUID').mockReturnValueOnce('old').mockReturnValueOnce('new');
+    let finishDelete;
+    const pending = new Promise(resolve => { finishDelete = resolve; });
+    mockFetch({ end: pending, message: ok({ response: 'ok' }) });
+    const { result } = renderGemini();
+    await ask(result, {});
+    act(() => { result.current.resetSession(); });
+    expect(fetch.mock.calls.at(-1)[0]).toMatch(/end\/old$/);
+    await ask(result, {});
+    await act(async () => { finishDelete(ok()); await pending; });
+    await ask(result, {});
     expect(crypto.randomUUID).toHaveBeenCalledTimes(2);
     expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).sessionId).toBe('new');
 });
@@ -282,4 +344,81 @@ it('retains the active session after a temporary failure', async () => {
     await ask(result, { streaming: true });
     expect((await ask(result, { streaming: false })).response).toBe('ok');
     expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it.each(['reset', 'key change', 'unmount', 'navigation'])('cancels a delayed restart on %s', async reason => {
+    jest.spyOn(crypto, 'randomUUID').mockReturnValueOnce('expired').mockReturnValueOnce('replacement');
+    const store = storeWithKey('api-key');
+    let finish;
+    global.fetch = jest.fn().mockResolvedValueOnce(ok()).mockResolvedValueOnce(missing)
+        .mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValue(ok());
+    const { result, unmount } = renderGemini(store);
+    const onComplete = jest.fn();
+    let pending;
+    await act(async () => {
+        pending = result.current.generateResponse('api-key', 'first', { onComplete });
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
+    act(() => {
+        if (reason === 'reset') result.current.resetSession();
+        if (reason === 'key change') store.set(apiKeyState, 'other');
+        if (reason === 'unmount') unmount();
+        if (reason === 'navigation') result.current.cancelRequest();
+    });
+    expect(fetch.mock.calls[2][1].signal.aborted).toBe(true);
+    await act(async () => {
+        finish(ok());
+        await pending;
+    });
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(fetch.mock.calls.at(-1)).toEqual([expect.stringMatching(/end\/replacement$/), { method: 'DELETE' }]);
+});
+
+it.each(['stream', 'message'])('ignores late %s data and keeps the next request loading during cleanup', async endpoint => {
+    let finishOld;
+    let finishNew;
+    const late = new Promise(resolve => { finishOld = resolve; });
+    const next = new Promise(resolve => { finishNew = resolve; });
+    const old = endpoint === 'stream' ? { ok: true, body: { getReader: () => ({ cancel: async () => {}, releaseLock: jest.fn(), read: () => late }) } } : { ok: true, json: () => late };
+    global.fetch = jest.fn().mockResolvedValueOnce(ok()).mockResolvedValueOnce(old)
+        .mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(ok()).mockReturnValueOnce(next).mockResolvedValue(ok());
+    const { result } = renderGemini();
+    const onComplete = jest.fn();
+    const onUpdate = jest.fn();
+    let first;
+    let second;
+    await act(async () => {
+        first = result.current.generateResponse('api-key', 'first', { onComplete, onUpdate: endpoint === 'stream' ? onUpdate : undefined });
+    });
+    await act(async () => {
+        result.current.resetSession();
+        second = result.current.generateResponse('api-key', 'second');
+        await result.current.generateResponse('api-key', 'second');
+    });
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+    await act(async () => {
+        finishOld(endpoint === 'stream' ? { value: new TextEncoder().encode(partial + done), done: false } :
+            { response: 'old', warning: 'SESSION_TOKEN_LIMIT_CRITICAL' });
+        await first;
+    });
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.sessionStatus).toBe('active');
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onUpdate).not.toHaveBeenCalled();
+    await act(async () => {
+        finishNew(ok({ response: 'next' }));
+        expect(await second).toBe('next');
+    });
+    expect(result.current.isLoading).toBe(false);
+});
+
+it('does not replay a transport failure', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce(ok()).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(ok());
+    const { result } = renderGemini();
+    const { response, onComplete } = await ask(result, {});
+    expect(response).toBe(GENERIC_ERROR);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
 });

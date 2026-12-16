@@ -138,6 +138,8 @@ const fr = {
     'Session limit almost reached': 'Limite de session presque atteinte',
     'Session limit reached': 'Limite de session atteinte',
     'Session limit message': 'Votre session a atteint sa limite. Veuillez démarrer une nouvelle session pour continuer.',
+    'Session expired': 'La conversation précédente a expiré. Les anciens messages ne sont pas transmis à la nouvelle conversation.',
+    'Session restart failed': 'Nous n’avons pas pu répondre dans une nouvelle conversation. Veuillez renvoyer votre question.',
     'Start new session': 'Démarrer une nouvelle session',
     'Ask unavailable message': 'Demander à l\'IA n\'est pas disponible pour le moment.',
     // Location Consent

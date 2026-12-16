@@ -138,6 +138,8 @@ const ja = {
     'Session limit almost reached': 'セッション上限にまもなく達します',
     'Session limit reached': 'セッション上限に達しました',
     'Session limit message': 'このセッションはトークンの上限に達しました。続けるには新しいセッションを開始してください。',
+    'Session expired': '前の会話の有効期限が切れました。以前のメッセージは新しい会話には送信されません。',
+    'Session restart failed': '新しい会話で回答できませんでした。もう一度質問を送信してください。',
     'Start new session': '新しいセッションを開始',
     'Ask unavailable message': 'AIに質問は現在ご利用いただけません。',
     // Location Consent

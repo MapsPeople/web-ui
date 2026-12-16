@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import chatHistoryState from '../../atoms/chatHistoryState';
-import { useInitialChatMessage } from '../../hooks/useInitialChatMessage';
+import apiKeyState from '../../atoms/apiKeyState';
+import { initialChatMessageState } from '../../hooks/useInitialChatMessage';
 import initI18n from '../../i18n/initialize';
 import { GeminiProvider, useGemini } from '../../providers/GeminiProvider';
 import ChatWindow from './ChatWindow';
@@ -27,8 +28,10 @@ beforeEach(() => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true });
 });
 
-function renderChat() {
+function renderChat(initial = '') {
     const store = createStore();
+    store.set(apiKeyState, 'test-key');
+    store.set(initialChatMessageState, initial);
     render(<Provider store={store}><GeminiProvider enabled><ChatWindow isVisible onClose={jest.fn()} /></GeminiProvider></Provider>);
     return store;
 }
@@ -50,10 +53,8 @@ test('the textarea counts UTF-16 units and describes the last 100 characters', (
 });
 
 test('rejects an oversized search question before sending or recording any part of it', () => {
-    const initial = renderHook(useInitialChatMessage).result.current;
-    initial.setInitialMessage(atLimit + 'a');
-    const store = renderChat();
-    expect(initial.getInitialMessage()).toBe('');
+    const store = renderChat(atLimit + 'a');
+    expect(store.get(initialChatMessageState)).toBe('');
     expect(fetch).not.toHaveBeenCalled();
     expect(store.get(chatHistoryState)).toEqual([
         expect.objectContaining({ type: 'server', error: true, text: tooLongMessage })
@@ -68,8 +69,7 @@ function rejectNextMessage(status) {
 
 test.each([400, 413])('sends an exact-limit search question in full and localizes the HTTP %i stream error', async status => {
     rejectNextMessage(status);
-    renderHook(useInitialChatMessage).result.current.setInitialMessage(atLimit);
-    const store = renderChat();
+    const store = renderChat(atLimit);
     await waitFor(() => expect(store.get(chatHistoryState).at(-1)?.text).toBe(tooLongMessage));
     const [url, request] = fetch.mock.calls[1];
     expect(url).toBe('https://chat.test/api/chat/stream');
@@ -82,8 +82,10 @@ test.each([400, 413])('sends an exact-limit search question in full and localize
 
 test('localizes a MESSAGE_TOO_LONG error from the non-streaming endpoint', async () => {
     rejectNextMessage(413);
+    const store = createStore();
+    store.set(apiKeyState, 'test-key');
     const { result } = renderHook(useGemini, {
-        wrapper: ({ children }) => <GeminiProvider enabled>{children}</GeminiProvider>
+        wrapper: ({ children }) => <Provider store={store}><GeminiProvider enabled>{children}</GeminiProvider></Provider>
     });
     await act(async () => {
         expect(await result.current.generateResponse('test-key', atLimit)).toBe(tooLongMessage);

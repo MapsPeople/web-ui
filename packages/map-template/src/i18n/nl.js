@@ -138,6 +138,8 @@ const nl = {
     'Session limit almost reached': 'Sessielimiet bijna bereikt',
     'Session limit reached': 'Sessielimiet bereikt',
     'Session limit message': 'Je sessie heeft de tokenlimiet bereikt. Start een nieuwe sessie om verder te gaan.',
+    'Session expired': 'Het vorige gesprek is verlopen. Eerdere berichten worden niet meegestuurd in het nieuwe gesprek.',
+    'Session restart failed': 'We konden niet antwoorden in een nieuw gesprek. Stuur je vraag opnieuw.',
     'Start new session': 'Nieuwe sessie starten',
     'Ask unavailable message': 'Vraag met AI is momenteel niet beschikbaar.',
     // Location Consent

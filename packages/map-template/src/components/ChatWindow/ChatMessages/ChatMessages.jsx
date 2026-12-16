@@ -89,11 +89,13 @@ function ChatMessages({ chatHistory, isLoading, primaryColor, onShowRoute, curre
         });
     }, []);
 
-    const chatMessages = chatHistory.map((message) => {
+    const sessionStart = chatHistory.findLastIndex(message => message.startsSession);
+    const chatMessages = chatHistory.map((message, index) => {
+        const actionsDisabled = isLoading || index < sessionStart;
         const isExpanded = expandedMessages.has(message.id);
         const isTruncatable = message.type === 'server' && hasMoreContent(message.text);
 
-        return (
+        const content = (
             <div key={message.id} className={`chat-messages__message chat-messages__message--${message.type}`} {...(message.error && { role: 'alert', 'aria-live': 'assertive' })}>
                 {message.type === 'server' ? (
                     <>
@@ -111,6 +113,7 @@ function ChatMessages({ chatHistory, isLoading, primaryColor, onShowRoute, curre
                         )}
                         {message.locations && message.locations.length > 0 && (
                             <ChatSearchResults
+                                disabled={actionsDisabled}
                                 locations={message.locations}
                                 distanceResults={message.distanceResults}
                                 onShowRoute={onShowRoute}
@@ -120,6 +123,7 @@ function ChatMessages({ chatHistory, isLoading, primaryColor, onShowRoute, curre
                             <div className="chat-messages__directions-button">
                                 <button
                                     type="button"
+                                    disabled={actionsDisabled}
                                     className="chat-messages__show-route-button"
                                     style={{ backgroundColor: primaryColor }}
                                     onClick={() => onShowRoute && onShowRoute(message.routeDirections)}
@@ -134,6 +138,11 @@ function ChatMessages({ chatHistory, isLoading, primaryColor, onShowRoute, curre
                 )}
             </div>
         );
+        if (!message.startsSession) return content;
+        return [
+            <div key={message.id + '-boundary'} className="chat-messages__boundary" role="status">{t('Session expired')}</div>,
+            content
+        ];
     });
 
     return (

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useCallback, useState } from 'react';
-import { DEBUG, useGemini } from '../../providers/GeminiProvider';
-import { useAtomValue, useAtom } from 'jotai';
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react';
+import { useGemini } from '../../providers/GeminiProvider';
+import { useAtomValue, useAtom, useStore } from 'jotai';
 import chatHistoryState from '../../atoms/chatHistoryState';
+import { chatVisitState, useChatAction } from '../../hooks/useChatAction';
 import { useInitialChatMessage } from '../../hooks/useInitialChatMessage';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { useKeyboardHeight } from '../../hooks/useKeyboardHeight';
@@ -22,7 +23,12 @@ import UsageConsentOverlay from './UsageConsentOverlay/UsageConsentOverlay';
 import { useTranslation } from 'react-i18next';
 
 
-function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
+function ChatWindow(props) {
+    const visit = useAtomValue(chatVisitState);
+    return <Conversation key={visit} {...props} />;
+}
+
+function Conversation({ isVisible, onClose, onSearchResults, onShowRoute }) {
     const { t } = useTranslation();
     const primaryColor = useAtomValue(primaryColorState);
     const apiKey = useAtomValue(apiKeyState);
@@ -31,12 +37,19 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
     const venueList = useAtomValue(venueListState);
     const isDesktop = useIsDesktop();
     const chatWindowRef = useRef(null);
+    const sending = useRef(null);
     const { getInitialMessage, clearInitialMessage } = useInitialChatMessage();
     const keyboardHeight = useKeyboardHeight(isDesktop);
     const isMobileKeyboardVisible = keyboardHeight > 0;
 
     // Use Gemini provider
-    const { generateResponse, isLoading, sessionStatus, resetSession } = useGemini();
+    const { generateResponse, isLoading, sessionStatus, resetSession, cancelRequest, kiosk, kioskConsent, setKioskConsent } = useGemini();
+    const startAction = useChatAction();
+    const store = useStore();
+    const visit = useAtomValue(chatVisitState);
+    useLayoutEffect(() => {
+        if (isVisible) return cancelRequest;
+    }, [isVisible, cancelRequest]);
 
     // Use Jotai for chat history
     const [chatHistory, setChatHistory] = useAtom(chatHistoryState);
@@ -44,10 +57,14 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
     // Location sharing consent state
     const [locationShareConsent, setLocationShareConsent] = useAtom(userLocationShareState);
 
-    // Persisted in sessionStorage to survive navigation-triggered remounts; intentionally separate from the cookie banner.
-    const [usageConsentAccepted, setUsageConsentAccepted] = useState(
-        () => sessionStorage.getItem('chatUsageConsentAccepted') === 'true'
-    );
+    const [personalConsent, setPersonalConsent] = useState(() => {
+        try {
+            return !kiosk && sessionStorage.getItem('chatUsageConsentAccepted') === 'true';
+        } catch {
+            return false;
+        }
+    });
+    const usageConsentAccepted = kiosk ? kioskConsent : personalConsent;
 
     // Pending message waiting for consent decision
     const [pendingMessage, setPendingMessage] = useState(null);
@@ -57,10 +74,6 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
 
     // Deferred animation state: starts false, becomes true after isVisible so off-screen state is painted
     const [isAnimated, setIsAnimated] = useState(false);
-
-    // Keep responseId ref for streaming support - allows updating message text and metadata
-    // as chunks arrive if we add progressive text streaming in the future
-    const currentResponseIdRef = useRef(null);
 
     // Show consent popup when user position is available and consent hasn't been decided
     const shouldShowConsentPopup = userPosition && locationShareConsent === null && pendingMessage !== null;
@@ -73,32 +86,31 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
         setLocationShareConsent('denied');
     }, [setLocationShareConsent]);
 
-    const handleResetSession = useCallback(() => {
-        resetSession();
-        setChatHistory([]);
-    }, [resetSession, setChatHistory]);
-
     const handleDisclaimerDecline = () => {
         clearInitialMessage();
         onClose();
     };
 
-    const handleDisclaimerAccept = useCallback(() => {
-        sessionStorage.setItem('chatUsageConsentAccepted', 'true');
-        setUsageConsentAccepted(true);
-    }, [setUsageConsentAccepted]);
-
-    const fetchLocationsAndUpdateMessage = useCallback(async (searchResultIds, messageId) => {
+    const handleDisclaimerAccept = () => {
+        if (kiosk) return setKioskConsent(true);
+        setPersonalConsent(true);
         try {
-            DEBUG && console.log('ChatWindow: Fetching full location objects for IDs:', searchResultIds);
+            sessionStorage.setItem('chatUsageConsentAccepted', 'true');
+        } catch {
+            // Consent still applies while this window is open.
+        }
+    };
+
+    const fetchLocationsAndUpdateMessage = useCallback(async (searchResultIds, messageId, signal) => {
+        try {
             const promises = searchResultIds.map(id =>
                 window.mapsindoors.services.LocationsService.getLocation(id)
             );
             const results = await Promise.allSettled(promises);
+            if (signal.aborted) return;
             const validLocations = results
                 .filter(result => result.status === 'fulfilled' && result.value !== null)
                 .map(result => result.value);
-            DEBUG && console.log('ChatWindow: Successfully fetched locations:', validLocations);
 
             setChatHistory(prev => {
                 const updatedHistory = [...prev];
@@ -121,9 +133,9 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
         const trimmedMessage = messageText.trim();
 
         // Block all messages until usage consent is accepted
-        if (!usageConsentAccepted) return;
+        if (visit !== store.get(chatVisitState) || !isVisible || !usageConsentAccepted || sessionStatus === 'unavailable' || sessionStatus === 'exhausted') return;
 
-        if (!trimmedMessage || isLoading) return;
+        if (!trimmedMessage || isLoading || sending.current) return;
 
         if (messageText.length > MAX_MESSAGE_LENGTH) {
             setChatHistory(prev => [...prev, {
@@ -141,12 +153,12 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
             return;
         }
 
+        const signal = startAction();
         const userMessage = {
             id: crypto.randomUUID(),
             text: trimmedMessage,
             type: 'user'
         };
-        setChatHistory(prev => [...prev, userMessage]);
 
         // Build extra context object
         const extra = {};
@@ -174,38 +186,37 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
             }
         }
 
-        // Call Gemini service for response with extra context and streaming callbacks
+        sending.current = signal;
         try {
             const responseId = crypto.randomUUID();
-            currentResponseIdRef.current = responseId;
             setCurrentThought(''); // Reset current thought when starting a new message
 
-            // Add placeholder message for streaming
-            setChatHistory(prev => [
-                ...prev,
-                {
-                    id: responseId,
-                    text: '',
-                    type: 'server',
-                    locations: [],
-                    directionsLocationIds: null
-                }
-            ]);
+            const placeholder = { id: responseId, text: '', type: 'server', locations: [], directionsLocationIds: null };
+            setChatHistory(prev => [...prev, userMessage, placeholder]);
 
             // Call with streaming callbacks to update the message as chunks arrive and to set the current thought
             // The provider will handle updating the message text and metadata as chunks arrive, and will call onComplete when done
             await generateResponse(apiKey, trimmedMessage, {
                 extra,
+                onCancel: () => {
+                    setChatHistory(prev => prev.filter(message => message.id !== responseId));
+                    setCurrentThought('');
+                    sending.current = null;
+                },
+                onExpired: () => {
+                    setChatHistory(history => history.map(message =>
+                        message.id === userMessage.id ? { ...message, startsSession: true } : message
+                    ));
+                },
                 onUpdate: ({ text, isThought }) => {
                     if (isThought) {
                         // Update UI with current thought
                         setCurrentThought(text);
                     } else {
                         // Update message with response text
-                        const currentMessageId = currentResponseIdRef.current;
                         setChatHistory(prev => {
                             const updatedHistory = [...prev];
-                            const messageIndex = updatedHistory.findIndex(m => m.id === currentMessageId);
+                            const messageIndex = updatedHistory.findIndex(m => m.id === responseId);
                             if (messageIndex >= 0) {
                                 updatedHistory[messageIndex] = {
                                     ...updatedHistory[messageIndex],
@@ -218,14 +229,14 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                 },
                 onComplete: (payload) => {
                     if (payload && payload.error) {
-                        const currentMessageId = currentResponseIdRef.current;
                         setChatHistory(prev => {
                             const updatedHistory = [...prev];
-                            const messageIndex = updatedHistory.findIndex(m => m.id === currentMessageId);
+                            const messageIndex = updatedHistory.findIndex(m => m.id === responseId);
                             if (messageIndex >= 0) {
                                 updatedHistory[messageIndex] = {
                                     ...updatedHistory[messageIndex],
                                     text: {
+                                        SESSION_RESTART_FAILED: t('Session restart failed'),
                                         SESSION_LIMIT_MESSAGE: t('Session limit message'),
                                         ASK_UNAVAILABLE_MESSAGE: t('Ask unavailable message')
                                     }[payload.response] ?? (payload.response || t('An error occurred')),
@@ -256,18 +267,18 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                         }
 
                         if (searchResultIds?.length > 0) {
-                            fetchLocationsAndUpdateMessage(searchResultIds, responseId).then(locations => {
-                                onSearchResults?.(locations);
+                            fetchLocationsAndUpdateMessage(searchResultIds, responseId, signal).then(locations => {
+                                if (!signal.aborted) onSearchResults?.(locations);
                             });
                         } else {
                             onSearchResults?.([]);
                         }
                     }
                     setCurrentThought('');
-                    currentResponseIdRef.current = null;
                 }
             });
         } catch (error) {
+            if (signal.aborted) return;
             setChatHistory(prev => [
                 ...prev,
                 {
@@ -278,8 +289,10 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                 }
             ]);
             setCurrentThought('');
+        } finally {
+            if (sending.current === signal) sending.current = null;
         }
-    }, [isLoading, generateResponse, apiKey, userPosition, currentVenueName, venueList, locationShareConsent, usageConsentAccepted, onSearchResults, fetchLocationsAndUpdateMessage, setChatHistory, t]);
+    }, [visit, store, isVisible, sessionStatus, startAction, isLoading, generateResponse, apiKey, userPosition, currentVenueName, venueList, locationShareConsent, usageConsentAccepted, onSearchResults, fetchLocationsAndUpdateMessage, setChatHistory, t]);
 
     // Send pending message after consent is decided
     useEffect(() => {
@@ -374,7 +387,10 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
             <ChatInput
                 onSendMessage={handleSendMessage}
                 isLoading={isLoading}
-                onClose={onClose}
+                onClose={() => {
+                    cancelRequest?.();
+                    onClose();
+                }}
                 disabled={!usageConsentAccepted}
                 inputDisabled={sessionStatus === 'exhausted' || sessionStatus === 'unavailable'}
                 primaryColor={primaryColor}
@@ -395,14 +411,17 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
                                 exhausted: t('Session limit reached'),
                                 critical: t('Session limit almost reached')
                             }[sessionStatus] ?? t('Session limit approaching')}</span>
-                            <button onClick={handleResetSession}>{t('Start new session')}</button>
+                            <button onClick={resetSession}>{t('Start new session')}</button>
                         </div>
                     )}
                     <ChatMessages
                         chatHistory={chatHistory.filter(message => message.type !== 'server' || message.text)} // Filter out empty server messages
                         isLoading={isLoading}
                         primaryColor={primaryColor}
-                        onShowRoute={onShowRoute}
+                        onShowRoute={onShowRoute ? directions => {
+                            if (isLoading || sending.current || store.get(chatHistoryState) !== chatHistory) return;
+                            onShowRoute(directions, startAction());
+                        } : undefined}
                         currentThought={currentThought}
                     />
                 </>
@@ -414,7 +433,7 @@ function ChatWindow({ isVisible, onClose, onSearchResults, onShowRoute }) {
     );
 }
 
-ChatWindow.propTypes = {
+Conversation.propTypes = {
     isVisible: PropTypes.bool.isRequired,
     onClose: PropTypes.func.isRequired,
     onSearchResults: PropTypes.func,

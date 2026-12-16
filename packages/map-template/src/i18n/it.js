@@ -138,6 +138,8 @@ const it = {
     'Session limit almost reached': 'Limite della sessione quasi raggiunto',
     'Session limit reached': 'Limite della sessione raggiunto',
     'Session limit message': 'La tua sessione ha raggiunto il limite di token. Avvia una nuova sessione per continuare.',
+    'Session expired': 'La conversazione precedente è scaduta. I messaggi precedenti non vengono inviati alla nuova conversazione.',
+    'Session restart failed': 'Non abbiamo potuto rispondere in una nuova conversazione. Invia di nuovo la domanda.',
     'Start new session': 'Avvia una nuova sessione',
     'Ask unavailable message': 'Chiedi all\'IA non è disponibile al momento.',
     // Location Consent

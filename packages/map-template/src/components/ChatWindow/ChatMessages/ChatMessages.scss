@@ -15,6 +15,13 @@
     }
 }
 
+.chat-messages__boundary {
+    border-top: 1px solid var(--color-gray-30);
+    padding-top: var(--spacing-small);
+    font-size: var(--font-size-small);
+    text-align: center;
+}
+
 .chat-messages__message {
     border-radius: var(--rounding-large);
     font-size: var(--font-size-medium);
