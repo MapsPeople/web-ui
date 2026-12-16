@@ -24,18 +24,25 @@ export function* parseChatStreamEvents(lines) {
 export async function* readChatStreamEvents(reader) {
     const decoder = new TextDecoder();
     let buffer = '';
-    while (true) {
-        const { done, value } = await reader.read();
-        if (done) throw new Error('Incomplete response');
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) throw new Error('Incomplete response');
 
-        buffer += decoder.decode(value, { stream: true });
-        const frames = buffer.split(/\r?\n\r?\n/);
-        buffer = frames.pop();
+            buffer += decoder.decode(value, { stream: true });
+            const frames = buffer.split(/\r?\n\r?\n/);
+            buffer = frames.pop();
 
-        for (const frame of frames) {
-            const lines = frame.split(/\r?\n/);
-            lines.push('');
-            if (yield* parseChatStreamEvents(lines)) return;
+            for (const frame of frames) {
+                const lines = frame.split(/\r?\n/);
+                lines.push('');
+                if (yield* parseChatStreamEvents(lines)) return;
+            }
         }
+    } finally {
+        // A terminal frame can arrive before the server closes the response.
+        // Cleanup must not delay or replace the result of parsing that frame.
+        reader.cancel().catch(() => {});
+        reader.releaseLock();
     }
 }
