@@ -9,7 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Interrupted responses now show an error without applying pending actions. Retrying after a session expires starts a new session.
+- Interrupted responses now show an error without applying pending actions.
+- When the server confirms expiry before processing a question, the client retries the current question once in a new conversation. Earlier messages remain visible above a divider. Deploy the server update described in the README first.
+- Closing the panel or navigating away discards unfinished answers and preserves completed messages. Previous route and location buttons are disabled during a request.
+- An explicit inactivity timeout resets the map and UI on all devices. Personal sessions retain their messages and consent. Shared displays clear the visit on timeout or page hide. Switching between shared and personal modes isolates visitor data.
 
 ## [2.1.3] - 2026-12-15
 
