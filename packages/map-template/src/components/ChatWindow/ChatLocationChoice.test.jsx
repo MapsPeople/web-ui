@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { TextDecoder } from 'node:util';
+import { TextDecoder, TextEncoder } from 'node:util';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
+import chatHistoryState from '../../atoms/chatHistoryState';
 import apiKeyState from '../../atoms/apiKeyState';
 import userPositionState from '../../atoms/userPositionState';
 import { useInitialChatMessage } from '../../hooks/useInitialChatMessage';
@@ -24,6 +25,12 @@ beforeAll(() => {
     global.TextDecoder = TextDecoder;
 });
 
+function mockStream(text) {
+    const value = new TextEncoder().encode(text);
+    const read = jest.fn().mockResolvedValueOnce({ value, done: false }).mockResolvedValue({ done: true });
+    global.fetch = jest.fn(async () => ({ ok: true, body: { getReader: () => ({ read }) } }));
+}
+
 test.each([
     ['typed', 'accept'], ['typed', 'decline'],
     ['prefilled', 'accept'], ['prefilled', 'decline']
@@ -33,10 +40,7 @@ test.each([
     store.set(apiKeyState, 'test-key');
     store.set(userPositionState, { coords, floorIndex: 0 });
     renderHook(useInitialChatMessage).result.current.setInitialMessage(source === 'prefilled' ? question : '');
-    global.fetch = jest.fn(async () => ({
-        ok: true,
-        body: { getReader: () => ({ read: async () => ({ done: true }) }) }
-    }));
+    mockStream('data: [DONE]\n\n');
 
     render(<Provider store={store}><GeminiProvider enabled><ChatWindow isVisible onClose={jest.fn()} /></GeminiProvider></Provider>);
     if (source === 'typed') {
@@ -61,4 +65,32 @@ test.each([
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
         } : {}
     });
+});
+
+test.each([true, false])('applies pending directions only on completion (complete = %s)', async complete => {
+    sessionStorage.setItem('chatUsageConsentAccepted', 'true');
+    const store = createStore();
+    store.set(apiKeyState, 'test-key');
+    const onSearchResults = jest.fn();
+    const directions = { originLocationId: 'a', destinationLocationId: 'b' };
+    const chunk = { text: 'partial', functionResponse: { key: 'directions', value: directions } };
+    mockStream('data: ' + JSON.stringify(chunk) + '\n\n' + (complete ? 'data: [DONE]\n\n' : ''));
+    render(<Provider store={store}><GeminiProvider enabled>
+        <ChatWindow isVisible onClose={jest.fn()} onSearchResults={onSearchResults} />
+    </GeminiProvider></Provider>);
+
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: question } });
+    await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+
+    const message = store.get(chatHistoryState).at(-1);
+    if (complete) {
+        expect(message).toMatchObject({ text: 'partial', canShowRoute: true, routeDirections: directions });
+        expect(onSearchResults).toHaveBeenCalledWith([]);
+        return;
+    }
+    expect(message).toMatchObject({ error: true, directionsLocationIds: null, locations: [] });
+    expect(message.text).not.toContain('partial');
+    expect(message.canShowRoute).toBeUndefined();
+    expect(onSearchResults).not.toHaveBeenCalled();
 });

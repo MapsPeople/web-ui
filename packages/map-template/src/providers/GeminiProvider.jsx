@@ -4,7 +4,7 @@ import { createContext, useContext, useCallback, useState, useRef, useEffect } f
 import PropTypes from 'prop-types';
 import { useAtomValue, useStore } from 'jotai';
 import apiKeyState from '../atoms/apiKeyState';
-import { parseChatStreamEvents } from './parseChatStreamEvents';
+import { readChatStreamEvents } from './parseChatStreamEvents';
 import { processFunctionData } from './processFunctionData';
 import { API_BASE_URL, DEBUG } from './chatConfig';
 
@@ -105,141 +105,40 @@ export function GeminiProvider({ children, enabled }) {
     // rather than through provider-level state.
     const processFunctionDataCallback = useCallback((functionData) => processFunctionData(functionData), []);
 
-    // Handle streaming response from /api/chat/stream endpoint
-    const handleStreamingResponse = useCallback(async (sessionId, prompt, extra, callbacks) => {
-        const { onUpdate, onComplete } = callbacks;
+    const handleStreamingResponse = useCallback(async (streamRes, onUpdate, onComplete) => {
+        if (!streamRes.body) throw new Error('Streaming response body is empty');
 
-        try {
-            const streamRes = await fetch(`${API_BASE_URL}/api/chat/stream`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    sessionId,
-                    message: prompt,
-                    extra: extra
-                })
-            });
-
-            if (!streamRes.ok) {
-                const errorData = await streamRes.json().catch(() => ({}));
-                throw new Error(errorData.error || `HTTP error! status: ${streamRes.status}`);
+        let fullResponse = '';
+        let lastFunctionData = null;
+        let streamTokenLimitWarning;
+        for await (const chunk of readChatStreamEvents(streamRes.body.getReader())) {
+            if (TOKEN_WARNING_STATUS[chunk?.warning]) {
+                streamTokenLimitWarning = chunk.warning;
+                continue;
             }
 
-            if (!streamRes.body) {
-                throw new Error('Streaming response body is empty');
+            if (typeof chunk?.text === 'string') {
+                onUpdate({ text: chunk.text, isThought: chunk.isThought });
+                fullResponse += chunk.text;
             }
-            const reader = streamRes.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            let fullResponse = '';
-            let lastFunctionData = null;
-
-            let streamTokenLimitWarning;
-            let reading = true;
-            while (reading) {
-                const { done, value } = await reader.read();
-                if (done) {
-                    reading = false;
-                }
-
-                if (!done) {
-                    buffer += decoder.decode(value, { stream: true });
-                }
-
-                const lines = buffer.split('\n');
-
-                // Keep the last incomplete line in the buffer (unless we're done)
-                buffer = !done ? (lines.pop() || '') : '';
-
-                for (const chunk of parseChatStreamEvents(lines)) {
-                    try {
-                        // Handle server warning signals without passing them to onUpdate
-                        if (TOKEN_WARNING_STATUS[chunk.warning]) {
-                            streamTokenLimitWarning = chunk.warning;
-                            continue;
-                        }
-
-                        // Update consumer with the flag and text
-                        if (onUpdate) {
-                            onUpdate({
-                                text: chunk.text,
-                                isThought: chunk.isThought
-                            });
-                        }
-
-                        // Accumulate response text (both thoughts and responses)
-                        fullResponse += chunk.text;
-
-                        // Track function data if present
-                        if (chunk.functionResponse) {
-                            lastFunctionData = chunk.functionResponse;
-                        }
-
-                        // Log tool calls if present
-                        if (chunk.log?.toolCalls) {
-                            DEBUG && console.log('Agent tool calls:\n' + JSON.stringify(chunk.log.toolCalls, null, 2));
-                        }
-                    } catch {
-                        console.warn('Failed to process chat stream event.');
-                    }
-                }
-
-                if (done) {
-                    break;
-                }
-            }
-
-            if (streamTokenLimitWarning) setSessionStatus(TOKEN_WARNING_STATUS[streamTokenLimitWarning]);
-
-            const processed = processFunctionDataCallback(lastFunctionData);
-            DEBUG && console.log('Search result IDs:', processed.searchResultIds);
-
-            if (onComplete) {
-                onComplete({
-                    response: fullResponse,
-                    functionData: lastFunctionData,
-                    searchResultIds: processed.searchResultIds,
-                    directionsLocationIds: processed.directionsLocationIds,
-                    distanceResults: processed.distanceResults,
-                });
-            }
-
-            return fullResponse;
-        } catch (error) {
-            console.error('Error in streaming response:', error);
-            throw error;
+            if (chunk?.functionResponse) lastFunctionData = chunk.functionResponse;
         }
+
+        if (streamTokenLimitWarning) setSessionStatus(TOKEN_WARNING_STATUS[streamTokenLimitWarning]);
+        onComplete?.({
+            response: fullResponse,
+            functionData: lastFunctionData,
+            ...processFunctionDataCallback(lastFunctionData)
+        });
+        return fullResponse;
     }, [processFunctionDataCallback]);
 
-    // Handle non-streaming API response
-    const handleNonStreamingResponse = useCallback(async (sessionId, prompt, extra, onComplete) => {
-        const messageRes = await fetch(`${API_BASE_URL}/api/chat/message`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                sessionId,
-                message: prompt,
-                extra: extra
-            })
-        });
-
-        if (!messageRes.ok) {
-            const errorData = await messageRes.json().catch(() => ({}));
-            throw new Error(errorData.error || `HTTP error! status: ${messageRes.status}`);
-        }
-
+    const handleNonStreamingResponse = useCallback(async (messageRes, onComplete) => {
         const { response, tools, functionData, warning } = await messageRes.json();
 
         if (TOKEN_WARNING_STATUS[warning]) setSessionStatus(TOKEN_WARNING_STATUS[warning]);
 
         const processed = processFunctionDataCallback(functionData);
-
-        DEBUG && console.log('Search result IDs:', processed.searchResultIds);
-        DEBUG && console.log('Agent tool calls:\n' + JSON.stringify(tools, null, 2));
 
         if (onComplete) {
             onComplete({
@@ -269,24 +168,27 @@ export function GeminiProvider({ children, enabled }) {
         setIsLoading(true);
 
         try {
-            DEBUG && console.log('Generating response for prompt:', prompt);
-
-            // Extract options
-            const extra = options.extra || {};
             const { onUpdate, onComplete } = options;
-
-            // Ensure we have a valid session
             const sessionId = await ensureSession(apiKey);
+            const endpoint = onUpdate ? 'stream' : 'message';
+            const res = await fetch(`${API_BASE_URL}/api/chat/${endpoint}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sessionId, message: prompt, extra: options.extra || {} })
+            });
 
-            // Route to streaming or non-streaming endpoint based on callbacks
-            if (onUpdate) {
-                return await handleStreamingResponse(sessionId, prompt, extra, {
-                    onUpdate,
-                    onComplete
-                });
+            if (!res.ok) {
+                if (res.status === 404 && sessionId === sessionIdRef.current &&
+                    apiKey === currentApiKeyRef.current && apiKey === store.get(apiKeyState)) {
+                    sessionIdRef.current = null;
+                    currentApiKeyRef.current = null;
+                }
+                const errorData = await res.json().catch(() => ({}));
+                throw new Error(errorData.error || `HTTP error! status: ${res.status}`);
             }
 
-            return await handleNonStreamingResponse(sessionId, prompt, extra, onComplete);
+            if (onUpdate) return await handleStreamingResponse(res, onUpdate, onComplete);
+            return await handleNonStreamingResponse(res, onComplete);
         } catch (error) {
             if (error?.message === 'MESSAGE_TOO_LONG') {
                 const response = i18n.t('Chat message too long', { limit: MAX_MESSAGE_LENGTH });
@@ -318,11 +220,7 @@ export function GeminiProvider({ children, enabled }) {
                 return unavailableMessage;
             }
 
-            console.error('Error generating response:', error);
-            if (error instanceof Error) {
-                console.error('Error message:', error.message);
-                console.error('Error stack:', error.stack);
-            }
+            console.error('Error generating response.');
 
             const errorMessage = 'I\'m sorry, I encountered an error processing your request. Please try again later.';
             // Call onComplete with error if provided

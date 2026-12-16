@@ -1,3 +1,4 @@
+import { TextDecoder, TextEncoder } from 'node:util';
 import { renderHook, act } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import apiKeyState from '../atoms/apiKeyState';
@@ -30,18 +31,20 @@ function mockFetch(responses) {
 
 async function ask(result, { streaming, apiKey = 'api-key' }) {
     const onComplete = jest.fn();
+    const onUpdate = jest.fn();
     let response;
     await act(async () => {
         response = await result.current.generateResponse(apiKey, 'Where is the cafe?', {
             onComplete,
-            ...(streaming && { onUpdate: jest.fn() })
+            ...(streaming && { onUpdate })
         });
     });
-    return { response, onComplete };
+    return { response, onComplete, onUpdate };
 }
 
 beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
+    global.TextDecoder = TextDecoder;
     // jsdom has no crypto.randomUUID
     crypto.randomUUID ??= () => 'session-id';
 });
@@ -184,4 +187,99 @@ describe('GeminiProvider other errors', () => {
         });
         expect(result.current.sessionStatus).toBe('active');
     });
+});
+
+function streamResponse(text, failure) {
+    const bytes = new TextEncoder().encode(text);
+    let offset = 0;
+    async function read() {
+        if (offset < bytes.length) return { value: Uint8Array.of(bytes[offset++]), done: false };
+        if (failure) throw failure;
+        return { done: true };
+    }
+    return { ok: true, body: { getReader: () => ({ read }) } };
+}
+
+const action = 'data: {"functionResponse":{"key":"single_location","value":"a"}}\r\n\r\n';
+const partial = 'data: {"text":"café"}\r\n\r\n' + action;
+const done = 'data: [DONE]\r\n\r\n';
+
+it.each([
+    ['a message', 'event: error\r\ndata: {"message":"private"}\r\n\r\n' + done],
+    ['text and a message', 'event: error\ndata: {"text":"private","message":"private"}\n\n' + done],
+    ['an error after the marker in the same frame', 'data: [DONE]\nevent: error\n\n'],
+    ['an unterminated marker', 'data: [DONE]'],
+    ['a missing blank line', 'data: [DONE]\r\n'],
+    ['an incomplete text frame', 'data: {"text":"private"}\n'],
+    ['an interrupted read', '', new Error('private')],
+    ['an early end', '']
+])('discards pending actions and completes once on failure with %s', async (_case, end, failure = null) => {
+    mockFetch({ stream: streamResponse(partial + end, failure) });
+    const { result } = renderGemini();
+    const { response, onComplete, onUpdate } = await ask(result, { streaming: true });
+
+    expect(response).toBe(GENERIC_ERROR);
+    expect(onUpdate.mock.calls).toEqual([[{ text: 'café' }]]);
+    expect(onComplete.mock.calls).toEqual([[{ response: GENERIC_ERROR, error: expect.any(Error) }]]);
+    expect(result.current.isLoading).toBe(false);
+    expect(console.error.mock.calls.flat().join(' ')).not.toContain('private');
+});
+
+it('preserves text, warnings and actions across single-byte reads', async () => {
+    mockFetch({ stream: streamResponse(partial + 'data: {"warning":\ndata: "SESSION_TOKEN_LIMIT_CRITICAL"}\n\n' + done) });
+    const { result } = renderGemini();
+    const { response, onComplete, onUpdate } = await ask(result, { streaming: true });
+
+    expect(response).toBe('café');
+    expect(onUpdate.mock.calls).toEqual([[{ text: 'café' }]]);
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ searchResultIds: ['a'] }));
+    expect(result.current.sessionStatus).toBe('critical');
+});
+
+it.each(['stream', 'message'])('starts a new session only on explicit retry after a %s 404', async endpoint => {
+    jest.spyOn(crypto, 'randomUUID').mockReturnValueOnce('old').mockReturnValueOnce('new');
+    const responses = { [endpoint]: fail(404, { error: 'Session not found' }) };
+    mockFetch(responses);
+    const { result } = renderGemini();
+    const options = { streaming: endpoint === 'stream' };
+    const { response, onComplete } = await ask(result, options);
+    expect(response).toBe(GENERIC_ERROR);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    responses[endpoint] = options.streaming ? streamResponse(done) : ok({ response: '' });
+    expect((await ask(result, options)).response).toBe('');
+    expect(fetch.mock.calls.map(([, request]) => JSON.parse(request.body).sessionId)).toEqual(['old', 'old', 'new', 'new']);
+});
+
+it.each(['api-key', 'other-key'])('ignores a late 404 after replacing the session for %s', async apiKey => {
+    jest.spyOn(crypto, 'randomUUID').mockReturnValueOnce('old').mockReturnValueOnce('new');
+    const store = storeWithKey('api-key');
+    let answer;
+    mockFetch({ stream: new Promise(resolve => { answer = resolve; }), message: ok({ response: 'ok' }) });
+    const { result } = renderGemini(store);
+    let pending;
+    await act(async () => {
+        pending = result.current.generateResponse('api-key', 'first', { onUpdate: jest.fn() });
+    });
+    await act(async () => {
+        if (apiKey === 'api-key') await result.current.resetSession();
+        else store.set(apiKeyState, apiKey);
+    });
+    await ask(result, { apiKey });
+    await act(async () => {
+        answer(fail(404));
+        await pending;
+    });
+    await ask(result, { apiKey });
+    expect(crypto.randomUUID).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).sessionId).toBe('new');
+});
+
+it('retains the active session after a temporary failure', async () => {
+    mockFetch({ stream: fail(503), message: ok({ response: 'ok' }) });
+    const { result } = renderGemini();
+    await ask(result, { streaming: true });
+    expect((await ask(result, { streaming: false })).response).toBe('ok');
+    expect(fetch).toHaveBeenCalledTimes(3);
 });
