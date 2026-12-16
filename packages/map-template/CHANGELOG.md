@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Prevented delayed route updates from changing the map after leaving Directions or resetting a visit.
+- Restored configured external-ID highlights when opening the list and returning from Directions.
 - Interrupted responses now show an error without applying pending actions.
 - When the server confirms expiry before processing a question, the client retries the current question once in a new conversation. Earlier messages remain visible above a divider. Deploy the server update described in the README first.
 - Closing the panel or navigating away discards unfinished answers and preserves completed messages. Previous route and location buttons are disabled during a request.

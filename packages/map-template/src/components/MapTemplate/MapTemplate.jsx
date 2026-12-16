@@ -230,8 +230,8 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     // The filtered locations that the user sets when selecting a category/location.
     const [filteredLocations, setFilteredLocations] = useAtom(filteredLocationsState);
 
-    // Holds a copy of the initially filtered locations.
-    const initialFilteredLocations = useRef();
+    // A saved filter can itself be undefined when external IDs supply the highlights.
+    const savedSearchFilter = useRef();
 
     const [appConfig, setAppConfig] = useAtom(appConfigState);
     const setSolution = useSetAtom(solutionState);
@@ -332,7 +332,7 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
     useLayoutEffect(() => {
         resetMapRef.current = () => {
             store.set(mapResetState, value => value + 1);
-            initialFilteredLocations.current = undefined;
+            savedSearchFilter.current = undefined;
             resetAppHistory(Boolean(kioskOriginLocationId));
             if (kioskOriginLocationId) resetChat.current?.();
             setFilteredLocations([]);
@@ -573,14 +573,15 @@ function MapTemplate({ apiKey, gmApiKey, mapboxAccessToken, venue, locationId, p
                 break;
         }
 
-        // Reset all the filters when in directions mode.
-        // Store the filtered locations in another state, to be able to access them again.
         if (currentAppView === appStates.DIRECTIONS) {
-            initialFilteredLocations.current = filteredLocations;
+            savedSearchFilter.current = { locations: filteredLocations };
             setFilteredLocations([]);
-        } else if (initialFilteredLocations.current !== undefined) {
-            setFilteredLocations(initialFilteredLocations.current);
-            initialFilteredLocations.current = undefined;
+        } else if (currentAppView === appStates.EXTERNALIDS) {
+            savedSearchFilter.current = undefined;
+            setFilteredLocations(undefined);
+        } else if (savedSearchFilter.current) {
+            setFilteredLocations(savedSearchFilter.current.locations);
+            savedSearchFilter.current = undefined;
         }
     }, [currentAppView]);
 

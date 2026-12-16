@@ -360,3 +360,25 @@ test.each([
     expect(map.unhoverLocation).toHaveBeenCalledTimes(1);
     expect(map.unhoverLocation).toHaveBeenCalledWith(previous);
 });
+
+test('opening external IDs clears the empty Search override, including after Directions', async () => {
+    const store = await setup(true, false);
+    const views = mockPanel.appViews;
+    act(() => store.set(filteredLocationsState, []));
+    act(() => mockPanel.pushAppView(views.EXTERNALIDS));
+    expect(store.get(filteredLocationsState)).toBeUndefined();
+    act(() => mockPanel.pushAppView(views.DIRECTIONS));
+    expect(store.get(filteredLocationsState)).toEqual([]);
+    act(() => mockPanel.pushAppView(views.EXTERNALIDS));
+    expect(store.get(filteredLocationsState)).toBeUndefined();
+});
+
+test.each([[undefined], [[]], [results]])('returning from Directions restores the prior filter %p', async filter => {
+    const store = await setup(true, false);
+    const views = mockPanel.appViews;
+    act(() => store.set(filteredLocationsState, filter));
+    act(() => mockPanel.pushAppView(views.DIRECTIONS));
+    expect(store.get(filteredLocationsState)).toEqual([]);
+    act(() => mockPanel.pushAppView(views.LOCATION_DETAILS, previous));
+    expect(store.get(filteredLocationsState)).toEqual(filter);
+});
