@@ -28,10 +28,12 @@ export function processFunctionData(functionData) {
             const originLocationId = functionData.value?.originLocationId;
             const destinationLocationId = functionData.value?.destinationLocationId;
             if (originLocationId && destinationLocationId) {
+                const { avoidStairs, excludeHighwayTypes } = functionData.value;
                 result.directionsLocationIds = {
                     originLocationId,
                     destinationLocationId,
-                    ...(functionData.value?.avoidStairs && { avoidStairs: true })
+                    ...(avoidStairs && { avoidStairs: true }),
+                    ...(Array.isArray(excludeHighwayTypes) && { excludeHighwayTypes })
                 };
             }
             break;

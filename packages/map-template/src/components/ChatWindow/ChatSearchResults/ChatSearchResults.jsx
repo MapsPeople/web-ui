@@ -19,10 +19,11 @@ const DEFAULT_LOCATIONS_TO_SHOW = 3;
  *
  * @param {Object} props
  * @param {Array} props.locations - Array of location objects to display.
- * @param {Array} [props.distanceResults] - get_distances entries ({ destinationId, origin,
- *   distance, duration }); matching locations render a route button when onShowRoute is set.
- * @param {Function} [props.onShowRoute] - Invoked with { originLocationId, destinationLocationId }
- *   on route-button click.
+ * @param {Array} [props.distanceResults] - get_distances entries ({ destinationId, origin, distance,
+ *   duration, avoidStairs?, excludeHighwayTypes? }); matching locations render a route button when
+ *   onShowRoute is set.
+ * @param {Function} [props.onShowRoute] - Invoked on route-button click with the origin and destination IDs
+ *   and the entry's avoidStairs and excludeHighwayTypes.
  */
 const ChatSearchResults = ({ locations, distanceResults, onShowRoute, disabled }) => {
     const [isExpanded, setIsExpanded] = useState(false);
@@ -97,7 +98,9 @@ const ChatSearchResults = ({ locations, distanceResults, onShowRoute, disabled }
                             durationSeconds={distanceEntry?.duration}
                             onRouteClick={canRoute ? () => onShowRoute({
                                 originLocationId: distanceEntry.origin,
-                                destinationLocationId: location.id
+                                destinationLocationId: location.id,
+                                avoidStairs: distanceEntry.avoidStairs,
+                                excludeHighwayTypes: distanceEntry.excludeHighwayTypes
                             }) : undefined}
                         />
                     );

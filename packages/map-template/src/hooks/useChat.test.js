@@ -5,6 +5,7 @@ import directionsResponseState from '../atoms/directionsResponseState';
 import directionsServiceState from '../atoms/directionsServiceState';
 import maxBoundsState from '../atoms/maxBoundsState';
 import notificationMessageState from '../atoms/notificationMessageState';
+import shuttleBusOnState from '../atoms/shuttleBusOnState';
 import { chatVisitState } from './useChatAction';
 import { useChatDirections } from './useChat';
 
@@ -49,11 +50,42 @@ function setup(destination, coordinates) {
     Wrapper.propTypes = { children: PropTypes.node };
 
     const { result } = renderHook(() => useChatDirections(pushAppView, appViews), { wrapper: Wrapper });
-    return { showRoute: () => result.current(directionIds), store, getRoute, pushAppView };
+    const showRoute = (routingOptions = {}) => result.current({ ...directionIds, ...routingOptions });
+    return { showRoute, store, getRoute, pushAppView };
 }
 
 afterEach(() => {
     delete window.mapsindoors;
+});
+
+it.each([null, { legs: [] }])('keeps stair and busway exclusions and reports no step-free route when getRoute returns %j', async noRoute => {
+    const { showRoute, store, getRoute, pushAppView } = setup([10.8, 20.5]);
+    // Without max bounds, only the empty-route check catches { legs: [] }
+    act(() => store.set(maxBoundsState, null));
+    getRoute.mockResolvedValue(noRoute);
+
+    await act(() => showRoute({ avoidStairs: true, excludeHighwayTypes: ['steps', 'escalator', 'ladder'] }));
+
+    expect(getRoute).toHaveBeenCalledWith(expect.objectContaining({
+        avoidStairs: true,
+        excludeHighwayTypes: ['steps', 'escalator', 'ladder', 'busway']
+    }));
+    expect(store.get(notificationMessageState)).toMatchObject({ text: 'No se encontró una ruta' });
+    expect(pushAppView).not.toHaveBeenCalled();
+});
+
+it.each([
+    [false, undefined, ['busway']],
+    [true, undefined, []],
+    [false, ['elevator'], ['elevator', 'busway']],
+    [true, ['elevator'], ['elevator']]
+])('with the shuttle bus %s and chat exclusions %j, the route excludes %j', async (shuttleBusOn, exclusions, expected) => {
+    const { showRoute, store, getRoute } = setup([10.8, 20.5], [[10.5, 20.5], [10.8, 20.5]]);
+    act(() => store.set(shuttleBusOnState, shuttleBusOn));
+
+    await act(() => showRoute(exclusions ? { excludeHighwayTypes: exclusions } : {}));
+
+    expect(getRoute).toHaveBeenCalledWith(expect.objectContaining({ excludeHighwayTypes: expected }));
 });
 
 describe('useChatDirections with maxBounds', () => {

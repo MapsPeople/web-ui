@@ -217,17 +217,20 @@ export const useChatDirections = (pushAppView, appViews) => {
                 return;
             }
 
+            const excludeHighwayTypes = Array.isArray(directionIds.excludeHighwayTypes)
+                ? directionIds.excludeHighwayTypes
+                : [];
             const directionsResult = await directionsService.getRoute({
                 origin: originPoint,
                 destination: destinationPoint,
                 travelMode: travelMode,
                 avoidStairs: directionIds.avoidStairs ?? accessibilityOn,
-                excludeHighwayTypes: shuttleBusOn ? [] : ['busway']
+                excludeHighwayTypes: shuttleBusOn ? excludeHighwayTypes : [...excludeHighwayTypes, 'busway']
             });
 
             if (signal.aborted || owner?.aborted) return;
-            if (!directionsResult?.legs) {
-                console.error('useChatDirections: Failed to calculate route');
+            if (!directionsResult?.legs?.length) {
+                notifyNoRoute();
                 return;
             }
             if (!isRouteInsideMaxBounds(directionsResult, maxBounds)) {
