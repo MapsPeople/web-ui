@@ -8,4 +8,4 @@ fi
 
 npx lerna run build
 vite build --base=/$1
-gsutil -m -h "Cache-Control:public, max-age=0, no-store, no-cache" cp -r build/* gs://$1
+gcloud storage cp --recursive --cache-control="public, max-age=0, no-store, no-cache" build/* "gs://$1"
