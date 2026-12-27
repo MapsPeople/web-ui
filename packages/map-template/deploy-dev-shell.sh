@@ -29,4 +29,4 @@ git show "${commit_sha}:./dev-shell/index.html" \
     | sed "s#@mapsindoors/map-template@stable/#@mapsindoors/map-template@${version}/#" > "$shell_file"
 grep -q "@mapsindoors/map-template@${version}/" "$shell_file"
 
-gsutil -h "Cache-Control:public, max-age=0, no-store, no-cache" -h "Content-Type:text/html" cp "$shell_file" "gs://${bucket}/index.html"
+gcloud storage cp --cache-control="public, max-age=0, no-store, no-cache" --content-type="text/html" "$shell_file" "gs://${bucket}/index.html"

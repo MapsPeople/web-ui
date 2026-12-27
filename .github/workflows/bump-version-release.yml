@@ -301,14 +301,14 @@ jobs:
       - name: "Set up Cloud SDK"
         uses: "google-github-actions/setup-gcloud@v1"
 
-      - run: gsutil -m rsync -d -c -r packages/components/docs gs://mi-components-documentation
+      - run: gcloud storage rsync --recursive --checksums-only --no-ignore-symlinks --delete-unmatched-destination-objects packages/components/docs "gs://mi-components-documentation"
 
-      - run: gsutil -m setmeta -h "Cache-Control:public, max-age=0"
-          gs://mi-components-documentation/**/*.html
-      - run: gsutil -m setmeta -h "Cache-Control:public, max-age=0"
-          gs://mi-components-documentation/**/*.js
-      - run: gsutil -m setmeta -h "Cache-Control:public, max-age=0"
-          gs://mi-components-documentation/**/*.css
+      - run: gcloud storage objects update "gs://mi-components-documentation/**/*.html"
+          --cache-control="public, max-age=0"
+      - run: gcloud storage objects update "gs://mi-components-documentation/**/*.js"
+          --cache-control="public, max-age=0"
+      - run: gcloud storage objects update "gs://mi-components-documentation/**/*.css"
+          --cache-control="public, max-age=0"
 
   # Using jsDelivr as the CDN, it will cache even @latest for up to 7 days. Specific versions are cached for up to a year, so we need to purge the CDN manually.
   purge-jsdelivr-cache:
